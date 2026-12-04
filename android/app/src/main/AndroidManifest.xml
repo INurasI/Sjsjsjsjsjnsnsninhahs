@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Mini Ninjas (Android) — port of the Xbox 360 version via ReXGlue static
+  recompilation. No game content is bundled: the launcher asks the user for
+  their own disc, imports it into app-private storage, and only then starts the
+  SDL activity.
+
+  Permissions, and why:
+    * READ/WRITE_EXTERNAL_STORAGE (<= 29) and MANAGE_EXTERNAL_STORAGE are NOT
+      requested. The launcher uses the Storage Access Framework (ACTION_OPEN_
+      DOCUMENT_TREE / ACTION_OPEN_DOCUMENT) and copies through a file
+      descriptor, so it works without broad storage access.
+    * VIBRATE for controller rumble.
+    * No INTERNET: the port does not phone home.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <uses-feature
+        android:glEsVersion="0x00030000"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.vulkan.version"
+        android:version="0x00400000"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.gamepad"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:appCategory="game"
+        android:icon="@android:drawable/sym_def_app_icon"
+        android:isGame="true"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <!-- Launcher: picks the game folder, shows build state, starts the game. -->
+        <activity
+            android:name=".LauncherActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          The game itself. SDLActivity owns the SurfaceView, input and audio.
+          configChanges is the set SDL requires to keep the native window alive
+          across rotations and keyboard changes.
+        -->
+        <activity
+            android:name=".GameActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,128 @@
+name: Android smoke build
+
+# Builds the APK without any game data.
+#
+# This is the workflow that must stay green: it compiles the whole native stack
+# (ReXGlue SDK, SDL3, Vulkan, the port's own code) and packages a working
+# launcher APK. If it passes, the Android half of the port is intact.
+#
+# The APK it produces cannot run Mini Ninjas: default.xex is copyrighted and is
+# never committed or downloaded by CI. For a playable build see
+# android-full.yml, which takes the executable as a workflow input.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'android/**'
+      - 'sdk/**'
+      - 'scripts/**'
+      - 'tools/**'
+      - 'docs/**'
+      - '.github/workflows/android-smoke.yml'
+  pull_request:
+    paths:
+      - 'native/**'
+      - 'android/**'
+      - 'sdk/**'
+      - 'scripts/**'
+      - 'tools/**'
+      - '.github/workflows/android-smoke.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: '27.2.12479018'
+  CMAKE_VERSION: '3.30.5'
+
+jobs:
+  assemble:
+    name: Build launcher APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      # sdk/thirdparty is 19 992 files (FFmpeg, SDL3, Vulkan-Headers, glslang).
+      # Fetching it once and caching it turns a ~4 minute download into a
+      # ~20 second restore.
+      - name: Cache third-party sources
+        id: thirdparty
+        uses: actions/cache@v4
+        with:
+          path: sdk/thirdparty
+          key: thirdparty-${{ runner.os }}-${{ hashFiles('tools/fetch_thirdparty.py') }}
+
+      - name: Fetch third-party sources
+        if: steps.thirdparty.outputs.cache-hit != 'true'
+        run: python3 tools/fetch_thirdparty.py
+
+      - name: Sanity check the source tree
+        run: |
+          test -f sdk/thirdparty/sdl3/CMakeLists.txt
+          test -d sdk/thirdparty/FFmpeg
+          test -f native/CMakeLists.txt
+          test -f android/app/src/main/cpp/CMakeLists.txt
+          echo "thirdparty files: $(find sdk/thirdparty -type f | wc -l)"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK components
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' \
+                        "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+          # The runner image exports no NDK path, and the build script needs an
+          # explicit one: the image's preinstalled NDK is a different revision.
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ccache-android-${{ runner.os }}-${{ hashFiles('sdk/src/**', 'native/**') }}
+          max-size: 2G
+
+      - name: Build APK
+        env:
+          MINININJAS_CCACHE: '1'
+        run: |
+          chmod +x scripts/*.sh android/gradlew
+          scripts/build_android_native.sh
+
+      - name: Verify the APK
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          unzip -l "$APK" | tee apk-contents.txt
+          # libmain.so is the game, libSDL3.so is the window, and the GPU
+          # plugin must be a separate .so the loader can dlopen by name.
+          grep -q 'lib/arm64-v8a/libmain.so' apk-contents.txt
+          grep -q 'lib/arm64-v8a/libSDL3.so' apk-contents.txt
+          ls -lh "$APK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minininjas-android-smoke-arm64
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build/android-arm64-*/**/*.log
+            apk-contents.txt
+          if-no-files-found: ignore

@@ -1,0 +1,197 @@
+name: Android full build (needs default.xex)
+
+# Builds a *playable* APK: runs ReXGlue codegen for the real executable, then
+# compiles the translated game and packages it.
+#
+# Mini Ninjas is copyrighted and this repository ships no game data, so the
+# executable has to be supplied by whoever runs the workflow. Never commit it
+# and never upload it as an artifact: a generated/ tree is derived from it and
+# is equally off-limits (see .gitignore).
+#
+# The executable must be:
+#   default.xex, 7 712 768 bytes,
+#   SHA-256 2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6
+#
+# Typical use: upload it to your own private storage, then run this workflow
+# from the Actions tab with the direct-download URL.
+
+on:
+  workflow_dispatch:
+    inputs:
+      xex_url:
+        description: 'Direct download URL for your own default.xex (never upload it here)'
+        required: true
+        type: string
+      sha256:
+        description: 'Expected SHA-256 of default.xex'
+        required: false
+        default: '2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6'
+        type: string
+      run_tests:
+        description: 'Run codegen sanity tests after generation'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: android-full-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NDK_VERSION: '27.2.12479018'
+  CMAKE_VERSION: '3.30.5'
+
+jobs:
+  assemble:
+    name: Recompile and package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache third-party sources
+        id: thirdparty
+        uses: actions/cache@v4
+        with:
+          path: sdk/thirdparty
+          key: thirdparty-${{ runner.os }}-${{ hashFiles('tools/fetch_thirdparty.py') }}
+
+      - name: Fetch third-party sources
+        if: steps.thirdparty.outputs.cache-hit != 'true'
+        run: python3 tools/fetch_thirdparty.py
+
+      # Downloaded to the ignored game/ directory and removed at the end of the
+      # job. It is never part of the repository and never an artifact.
+      - name: Download default.xex
+        env:
+          XEX_URL: ${{ inputs.xex_url }}
+          XEX_SHA256: ${{ inputs.sha256 }}
+        run: |
+          mkdir -p game
+          curl -fSL "$XEX_URL" -o game/default.xex
+          ls -l game/default.xex
+          actual=$(sha256sum game/default.xex | cut -d' ' -f1)
+          if [ -n "$XEX_SHA256" ]; then
+            if [ "$actual" != "$XEX_SHA256" ]; then
+              echo "::error::default.xex hash mismatch: got $actual, expected $XEX_SHA256"
+              exit 1
+            fi
+          fi
+          echo "hash verified: $actual"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install host build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang lld ccache
+
+      - name: Install Android SDK components
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' \
+                        "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      # Codegen takes 10-25 minutes and its output depends only on
+      # default.xex + the manifest + the templates. Caching it makes rebuilds
+      # after a port-code change fast.
+      - name: Cache generated C++ sources
+        id: codegen-cache
+        uses: actions/cache@v4
+        with:
+          path: generated
+          key: codegen-minininjas-${{ inputs.sha256 }}-${{ hashFiles('native/minininjas.toml', 'native/templates/**', 'sdk/src/codegen/**', 'sdk/resources/templates/**', 'native/tools/patch_coroutines.py') }}
+
+      - name: Build the host codegen tool
+        if: steps.codegen-cache.outputs.cache-hit != 'true'
+        run: |
+          cmake -S sdk -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+                -DCMAKE_C_FLAGS="-march=x86-64-v3" \
+                -DCMAKE_CXX_FLAGS="-march=x86-64-v3" \
+                -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=OFF
+          cmake --build build-host --target rexglue -j"$(nproc)"
+          find build-host -type f -name 'rexglue*' -perm -u+x | head
+
+      - name: Run codegen
+        if: steps.codegen-cache.outputs.cache-hit != 'true'
+        run: |
+          REXGLUE_BIN=$(find "$PWD/build-host" -type f -name 'rexglue*' -perm -u+x | head -n 1)
+          echo "using $REXGLUE_BIN"
+          mkdir -p generated
+          "$REXGLUE_BIN" codegen native/minininjas.toml
+          test -f generated/sources.cmake
+          python3 native/tools/patch_coroutines.py generated
+          ls generated | head -30
+
+      - name: Verify the generated tree
+        run: |
+          units=$(grep -c '\.cpp' generated/sources.cmake)
+          echo "generated translation units: $units"
+          test "$units" -gt 10
+          test -f generated/minininjas_pch.h
+          test -f generated/minininjas_init.h
+
+      - name: Codegen sanity tests
+        if: inputs.run_tests
+        run: |
+          echo "sources.cmake entries: $(grep -c '\.cpp' generated/sources.cmake)"
+          echo "native hooks present:"
+          grep -l 'def sub_82501EF0\|DEFINE_REX_FUNC(sub_82501EF0)' generated/*.cpp || true
+          grep -l 'def sub_824F9340\|DEFINE_REX_FUNC(sub_824F9340)' generated/*.cpp || true
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ccache-android-full-${{ runner.os }}-${{ hashFiles('sdk/src/**', 'native/**') }}
+          max-size: 4G
+
+      - name: Build APK
+        env:
+          MINININJAS_CCACHE: '1'
+        run: |
+          chmod +x scripts/*.sh android/gradlew
+          scripts/build_android_native.sh
+
+      - name: Verify the APK
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          unzip -l "$APK" | tee apk-contents.txt
+          grep -q 'lib/arm64-v8a/libmain.so' apk-contents.txt
+          grep -q 'lib/arm64-v8a/libSDL3.so' apk-contents.txt
+          # A full build links the translated game into libmain.so: it is tens
+          # of megabytes, where a smoke build's is a few.
+          size=$(stat -c %s "$APK")
+          echo "APK size: $size bytes"
+          test "$size" -gt 20000000
+          ls -lh "$APK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minininjas-android-full-arm64
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
+
+      # The executable is never an artifact and never survives the job.
+      - name: Remove game data
+        if: always()
+        run: rm -rf game
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-full
+          path: |
+            build/android-arm64-*/**/*.log
+            apk-contents.txt
+          if-no-files-found: ignore

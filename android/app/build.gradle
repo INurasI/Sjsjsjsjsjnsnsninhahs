@@ -1,0 +1,76 @@
+// Mini Ninjas Android — Gradle module.
+//
+// Native code is NOT built here: scripts/build_android_native.sh produces
+// app/src/main/jniLibs/arm64-v8a/*.so (libmain.so, libSDL3.so,
+// libc++_shared.so). This file documents the packaging contract and keeps the
+// APK build reproducible in CI.
+
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.minininjas.android'
+    compileSdk 35
+    // No ndkVersion here on purpose: Gradle never compiles native code for
+    // this module. The .so files are produced ahead of time by
+    // scripts/build_android_native.sh and only packaged from jniLibs.
+
+    defaultConfig {
+        applicationId 'com.minininjas.android'
+        minSdk 26
+        targetSdk 35
+        // CI overrides with the run number so upgrades install in place.
+        versionCode (System.getenv('MINININJAS_VERSION_CODE')?.toInteger() ?: 1)
+        versionName (System.getenv('MINININJAS_VERSION_NAME') ?: '1.0.0')
+
+        ndk {
+            // ReXGlue's recompiled code, SDL3 and Vulkan all target arm64-v8a.
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    sourceSets {
+        main {
+            // SDL's Java glue (SDLActivity, SDLControllerManager, HIDDevice*)
+            // comes straight from the vendored SDL3 tree so it always matches
+            // the native libSDL3.so we build.
+            java.srcDirs += ['../sdk/thirdparty/sdl3/android-project/app/src/main/java']
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the debug key: this is a hobby port distributed as
+            // an APK, and a stable key lets users upgrade in place (their
+            // imported game data and settings survive). Never publish this.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            // Required by libadrenotools: the namespace hook libraries must
+            // exist as real files in nativeLibraryDir, so the APK cannot page
+            // them straight out of the archive.
+            useLegacyPackaging true
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+// No dependencies on purpose. The launcher uses framework APIs only
+// (Activity, Storage Access Framework, plain views), so the APK has no
+// support library in it and nothing forces android.useAndroidX on. That also
+// keeps SDL's own Java (which is framework-only) compilable as is.

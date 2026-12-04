@@ -1,0 +1,135 @@
+# JOURNAL — хронология
+
+Формат записи:
+```
+## YYYY-MM-DD — Короткое название
+### Сделано
+### Результат
+### Дальше
+```
+Новые записи — **сверху**.
+
+## 2026-12-04 — Этап 1б: сборка, Gradle, CI; порт объявлен нативным
+
+### Сделано
+1. **Найдена и исправлена архитектурная ошибка оверлея.** Overlay-копии
+   `windowed_app_main_sdl.cpp`, `filesystem_posix.cpp`, `surface_android.*` лежали в
+   `native/overlay/`, но SDK **не подключает** их: `REXGLUE_SHARE_DIR` жёстко указывает
+   на `sdk/src/ui/`. Overlay удалён; правки внесены в вендоренный `sdk/` (GPL-3.0,
+   ADR-011) — там они реально компилируются.
+2. **ADR-013: порт нативный, эмулятор запрещён.** Нет интерпретатора/JIT PowerPC и нет
+   общей эмуляции GPU: гостевой код существует только как AArch64 из codegen, а
+   `rexgpu-xenos` транслирует ring команд и микрокод шейдеров в Vulkan.
+3. **`native/CMakeLists.txt` перезаписан** (проверен конфигурированием в обоих режимах
+   на стаб-SDK):
+   - `rexglue_configure_target(main GPU_PLUGINS xenos)` — без него у `libmain.so` не
+     было `SDL_main`, и SDLActivity не смогла бы запустить игру;
+   - **только `rex::runtime`** в `target_link_libraries`: он уже содержит `rexui`,
+     `rexcore` и др. как OBJECT-библиотеки; повторная линковка `rexui` дала бы
+     дубликаты символов;
+   - `MINININJAS_FULL_BUILD` передаётся в C++ дефайном (а не `#if 0`): smoke-сборка
+     собирает оболочку без хуков/`minininjas_pch.h`;
+   - `-Wl,-z,max-page-size=16384`, `-ffp-contract=off`, `--gc-sections --icf=safe`,
+     ThinLTO только в Release.
+4. **Удалён `minininjas_gpu.{h,cpp}`**: возвращал `nullptr` «на SDK-плагин». Теперь
+   `config.gpu_plugin = "xenos"` ставится в `OnPreSetup` — это происходит **до** того,
+   как `ReXApp` сам вызовет `LoadGpuPlugin`.
+5. **JNI-мост** (`native/src/main.cpp`): `setGameRoot`, `setShaderLibrary`,
+   `setAppFolder` (выставляет `REX_APP_FOLDER`/`REX_ANDROID_FILES_DIR` из нативного кода,
+   чтобы не зависеть от `Os.setenv`), `isFullBuild`.
+6. **`android/`**: Gradle 8.9 + AGP 8.7.3, `compileSdk 35`, `minSdk 26`, arm64-v8a;
+   `LauncherActivity` (SAF-импорт + проверка SHA-256 `default.xex`), `GameActivity`
+   (наследник `SDLActivity`, пути до `SDL_main`), `GameData` (импорт дерева, прогресс),
+   `MiniNinjasNative` (единственная точка JNI).
+7. **Сборка нативки вне Gradle** (`scripts/build_android_native.sh`): Gradle только
+   упаковывает `.so` из `jniLibs`. Причина: CMake-дерево ReXGlue — это сотни целей;
+   держать его внутри `externalNativeBuild` значит перезапускать конфигурацию на каждый
+   `assemble`. `scripts/generate.sh` — отдельный хост-шаг кодогена с проверкой SHA-256.
+8. **CI**: `.github/workflows/android-smoke.yml` (без `.xex`, обязателен к зелёному) и
+   `.github/workflows/android-full.yml` (`workflow_dispatch`, `xex_url` + SHA-256,
+   кэш `generated/`, удаление игровых файлов в конце).
+
+### Результат
+✅ CMake конфигурируется в SMOKE и FULL (проверено локально на стаб-SDK).
+✅ Java: все `R.string` определены, неиспользуемых импортов нет, SDL3-Java без androidx.
+✅ Workflow-файлы валидны (проверены парсером YAML).
+⚠️ Полная сборка (NDK) в песочнице невозможна: нет Android SDK/NDK, 2 vCPU → CI.
+
+### Дальше
+- Первый прогон `android-smoke.yml` в GitHub Actions, починка ошибок компиляции SDK на
+  NDK 27 (их не видно без реального тулчейна).
+- `default.xex` от пользователя → `android-full.yml` → запуск на устройстве.
+- Замерить FPS/нагрев, затем тюнинг (`minininjas_frame_limiter.h`, разрешение).
+
+## 2026-12-04 — Этап 1: SDK вендорен, Android-оверлей начат
+
+### Сделано
+1. **Пересмотр ADR-001 → ADR-011.** Проверка лицензий референсов:
+   - `naughtybear-restuff-android` — **нет лицензии** → код запрещён к копированию;
+   - `Dantes-inferno-Android` — **нет лицензии** → то же;
+   - `f1-2012-android` — **GPL-3.0**, совместим с базой (GPL-3.0), и в его `sdk/`
+     уже есть **и Android, и Switch** (`REX_PLATFORM_SWITCH`, `src/x360/*`,
+     `switch_compat/`), т.е. ровно тот формат, что ждёт код Mini Ninjas NX.
+2. **Вендорен SDK**: `f1-2012-android/sdk` → `sdk/` (**28 МБ, 1 097 файлов**).
+   `thirdparty/` в нём — только изменённые портом файлы; остальные 18 895 файлов
+   тянутся `tools/fetch_thirdparty.py` (upstream rexglue-sdk v0.10.0, коммит
+   `c94f5eb`). Так репозиторий остаётся лёгким (см. ADR-012).
+3. `.gitignore`: `sdk/` **включён** в репозиторий; игровые файлы и `generated/` — нет.
+4. Перенесены без изменений (проверено: нет `switch/deko3d`-зависимостей):
+   `minininjas_coroutines.{h,cpp}`, `minininjas_native.{h,cpp}`,
+   `minininjas_worker_barrier.cpp`, `minininjas_full_frame.h`,
+   `minininjas_frame_limiter.h`, `shader_microcode_match.h`, SPIR-V-хедеры,
+   `tools/patch_coroutines.py`, `minininjas.toml`.
+5. Написан Android-оверлей:
+   - `include/rex/ui/surface_android.h` + `src/ui/surface_android.cpp` —
+     `AndroidNativeWindowSurface` (`VK_KHR_android_surface`);
+   - `src/ui/windowed_app_main_sdl.cpp` — **исправлен хардкод `f1_2012`/`nfsmw`**
+     в поиске app creator (SDK искал только эти имена); теперь `REX_ANDROID_APP_ID`;
+   - `src/core/filesystem_posix.cpp` — `GetExecutableFolder`/`GetUserFolder`:
+     добавлен fallback `/proc/self/cmdline` и алиас `REX_ANDROID_FILES_DIR`.
+
+### Результат
+✅ SDK в репозитории (GPL-3.0-чистый). ✅ Проверено: `window_sdl.cpp` SDK **уже**
+содержит Android-ветку `CreateSurfaceImpl` + жизненный цикл поверхности
+(`HandleAndroidLifecycle`, `RefreshAndroidSurface`) — писать заново не нужно.
+✅ Найден и обойдён реальный баг SDK: поиск app creator по имени `f1_2012`.
+
+### Дальше
+CMake (`native/CMakeLists.txt`), порт-код (`minininjas_app.h`, `main.cpp`),
+Gradle-проект, CI smoke.
+
+---
+
+## 2026-12-04 — Этап 0: разведка, архитектура, память проекта
+
+### Сделано
+1. Клонированы и изучены:
+   - `infriker/mini-ninjas-nx` @`7c83f00` (v1.0.8) — база порта;
+   - `nx-mod/rexglue-sdk-nx` @`678f3ff` — SDK, на котором собран MNX;
+   - `rexglue/rexglue-sdk` @`v0.10.0` (`f5337cd`) — upstream SDK;
+   - `deivid22srk/naughtybear-restuff-android` — Android-порт на ReXGlue v0.10.0;
+   - `vladector/Dantes-inferno-Android` — Android-порт той же линии, что MNX;
+   - `Gl1ch5555/f1-2012-android` — пример smoke-CI без игровых файлов.
+2. Проведён разбор состава MNX: 3 212 строк своего кода, 21 патч (4 704 строки).
+   Определено, что переносится, что адаптируется, что выкидывается
+   (см. `docs/ANALYSIS.md` §5).
+3. Подтверждено, что готового Android-порта Mini Ninjas **не существует**.
+4. Проверено, что у пользователя **нет** `default.xex` в Google Drive
+   (найден только `Teenage Mutant Ninja Turtles.zip` — не подходит).
+5. Проверено, что `mini-ninjas-runtime.zip` скачать в песочнице нельзя
+   (`release-assets.githubusercontent.com` не в allowlist).
+6. Проверено, что у репозитория `INurasI/Sjsjsjsjsjnsnsninhahs` нет workflows,
+   `gh` авторизован как `INurasI`, права ADMIN.
+7. Зафиксированы ADR-001…ADR-010 (`docs/DECISIONS.md`).
+8. Созданы `PROJECT_MEMORY.md`, `docs/STATUS.md`, `docs/ROADMAP.md`,
+   `docs/ANALYSIS.md`, `docs/DECISIONS.md`, `docs/JOURNAL.md`.
+
+### Результат
+✅ Архитектура выбрана: **upstream rexglue-sdk v0.10.0 + Vulkan-бэкенд `rexgpu-xenos`**
++ Android-оверлей (по образцу Naughty Bear) + перенос кода MNX с переписанным GPU-слоем.
+⛔ Блокер зафиксирован: без `default.xex` невозможен codegen → только smoke-сборка.
+
+### Дальше
+Этап 1 — скелет репозитория: `native/`, CMake для `libmain.so`, `.gitignore`.
+
+---

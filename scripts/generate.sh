@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Runs ReXGlue codegen for Mini Ninjas on a desktop host.
+#
+# The recompiler is a host program (it reads default.xex and emits C++); it
+# cannot run inside the Android build. So this is a separate, one-time step that
+# needs a desktop toolchain (Linux/macOS/Windows, clang or MSVC), *not* the NDK.
+#
+# Input:  game/default.xex (your own Xbox 360 disc, never committed)
+# Output: generated/  (sources.cmake, minininjas_init.h, minininjas_*.cpp ...)
+#
+# Usage:
+#   scripts/generate.sh                     # incremental
+#   scripts/generate.sh --clean             # wipe generated/ and build/ first
+#   REXGLUE_BIN=/path/to/rexglue scripts/generate.sh   # reuse a prebuilt tool
+set -euo pipefail
+
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$repo_root"
+
+XEX_SHA256=2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6
+XEX_SIZE=7712768
+
+log() { printf '\033[1m[minininjas]\033[0m %s\n' "$*"; }
+die() { printf '\033[1;31m[minininjas] %s\033[0m\n' "$*" >&2; exit 1; }
+
+clean=0
+[ "${1:-}" = --clean ] && clean=1
+
+[ -f game/default.xex ] || die "game/default.xex is missing. Copy your own disc here first."
+size=$(wc -c < game/default.xex | tr -d ' ')
+[ "$size" = "$XEX_SIZE" ] || die "default.xex is $size bytes, expected $XEX_SIZE. Wrong disc or wrong version?"
+
+log "verifying default.xex"
+if command -v sha256sum >/dev/null; then
+  actual=$(sha256sum game/default.xex | cut -d' ' -f1)
+else
+  actual=$(shasum -a 256 game/default.xex | cut -d' ' -f1)
+fi
+[ "$actual" = "$XEX_SHA256" ] || die "default.xex has the wrong hash:
+  got      $actual
+  expected $XEX_SHA256
+This port is compiled for one specific executable revision (Title ID 534307E4)."
+log "hash ok"
+
+# ── Third-party sources ──────────────────────────────────────────────────────
+if [ ! -f sdk/thirdparty/tomlplusplus/CMakeLists.txt ] && [ ! -d sdk/thirdparty/tomlplusplus ]; then
+  log "fetching third-party sources"
+  python3 tools/fetch_thirdparty.py
+fi
+
+# ── Codegen tool ─────────────────────────────────────────────────────────────
+if [ -n "${REXGLUE_BIN:-}" ]; then
+  rexglue=$REXGLUE_BIN
+  log "using prebuilt rexglue: $rexglue"
+else
+  tool_build=build/host-codegen
+  if [ "$clean" = 1 ]; then
+    rm -rf generated "$tool_build"
+  fi
+  log "building the host rexglue tool (first run compiles the SDK, ~10-20 min)"
+  cmake -S sdk -B "$tool_build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_TRACY=OFF
+  cmake --build "$tool_build" --target rexglue --parallel "$(getconf _NPROCESSORS_ONLN || echo 4)"
+  rexglue=$(find "$tool_build" -type f -name 'rexglue*' -perm -u+x | head -n 1)
+  [ -n "$rexglue" ] || die "the rexglue tool was not produced in $tool_build"
+fi
+
+# ── Codegen ──────────────────────────────────────────────────────────────────
+# generated/ is ignored by git: it is derived from a file we must not commit.
+mkdir -p generated
+log "running codegen (this takes a few minutes for a 7.7 MB executable)"
+"$rexglue" codegen native/minininjas.toml
+
+[ -f generated/sources.cmake ] || die "codegen produced no sources.cmake"
+generated_count=$(grep -c '\.cpp' generated/sources.cmake || true)
+log "generated $generated_count translation units in generated/"
+
+# ── Post-processing ──────────────────────────────────────────────────────────
+if [ -f native/tools/patch_coroutines.py ]; then
+  log "patching coroutine sites"
+  python3 native/tools/patch_coroutines.py generated
+fi
+
+log "done. Build the APK with: scripts/build_android_native.sh"

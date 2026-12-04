@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Builds the Android native libraries and packages the APK.
+#
+# Requirements: JDK 17+, Android SDK with build-tools 35+, NDK 27.2.12479018
+# (or set ANDROID_NDK_HOME), CMake 3.25+ in the SDK, Ninja, python3, git.
+#
+# Two modes, chosen automatically:
+#   FULL  — generated/ holds codegen output for default.xex.
+#   SMOKE — it does not. The APK builds and starts, but cannot run the game.
+#           This is what CI builds, and it is the normal first build after a
+#           clone (game data is never committed).
+#
+# Usage:
+#   scripts/build_android_native.sh                # assembleRelease
+#   scripts/build_android_native.sh --debug        # assembleDebug
+#   scripts/build_android_native.sh --native-only  # stop before Gradle
+#
+# Environment:
+#   ANDROID_HOME / ANDROID_SDK_ROOT   SDK location
+#   ANDROID_NDK_HOME                  NDK location (else $ANDROID_HOME/ndk/<ver>)
+#   MINININJAS_CCACHE=1               use ccache if available
+#   MINININJAS_JOBS                   parallel jobs (default: nproc)
+set -euo pipefail
+
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$repo_root"
+
+variant=release
+native_only=0
+for arg in "$@"; do
+  case "$arg" in
+    --debug) variant=debug ;;
+    --release) variant=release ;;
+    --native-only) native_only=1 ;;
+    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+log() { printf '\033[1m[minininjas]\033[0m %s\n' "$*"; }
+die() { printf '\033[1;31m[minininjas] %s\033[0m\n' "$*" >&2; exit 1; }
+
+# ── Toolchain ────────────────────────────────────────────────────────────────
+if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/Android/Sdk" ]; then
+  ANDROID_HOME="$HOME/Android/Sdk"
+fi
+if [ -z "${ANDROID_SDK_ROOT:-}" ] && [ -n "${ANDROID_HOME:-}" ]; then
+  ANDROID_SDK_ROOT="$ANDROID_HOME"
+fi
+[ -n "${ANDROID_SDK_ROOT:-}" ] || die "ANDROID_HOME is not set"
+export ANDROID_HOME="$ANDROID_SDK_ROOT"
+
+ndk_version=27.2.12479018
+if [ -z "${ANDROID_NDK_HOME:-}" ]; then
+  for candidate in "$ANDROID_SDK_ROOT/ndk/$ndk_version" "$ANDROID_SDK_ROOT/ndk-bundle"; do
+    [ -d "$candidate" ] && ANDROID_NDK_HOME="$candidate" && break
+  done
+fi
+[ -n "${ANDROID_NDK_HOME:-}" ] && [ -d "$ANDROID_NDK_HOME" ] \
+  || die "NDK $ndk_version not found. Install it with: sdkmanager 'ndk;$ndk_version'"
+
+command -v cmake >/dev/null || die "cmake is not on PATH"
+
+jobs=${MINININJAS_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
+
+# ── Third-party sources ──────────────────────────────────────────────────────
+# sdk/thirdparty is not committed (ADR-012): 19 992 files of FFmpeg, SDL3,
+# Vulkan-Headers, glslang and friends. The script is idempotent, so this is a
+# no-op after the first run.
+if [ ! -f sdk/thirdparty/sdl3/CMakeLists.txt ] || [ ! -d sdk/thirdparty/FFmpeg ]; then
+  log "fetching third-party sources (first run: ~1 GB, several minutes)"
+  python3 tools/fetch_thirdparty.py
+fi
+
+# ── Game data ────────────────────────────────────────────────────────────────
+mode=SMOKE
+if [ -f generated/sources.cmake ] && [ -f generated/minininjas_init.h ]; then
+  mode=FULL
+fi
+log "build mode: $mode"
+if [ "$mode" = SMOKE ]; then
+  log "no generated/ output: the APK will build and start but cannot run the game"
+  log "put your own default.xex in game/ and run scripts/generate.sh to fix that"
+fi
+
+# ── Native build ─────────────────────────────────────────────────────────────
+build_type=Release
+[ "$variant" = debug ] && build_type=Debug
+
+build_dir="build/android-arm64-$variant"
+cmake_args=(
+  -S android/app/src/main/cpp
+  -B "$build_dir"
+  -G Ninja
+  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+  -DANDROID_ABI=arm64-v8a
+  -DANDROID_PLATFORM=android-26
+  -DANDROID_STL=c++_shared
+  -DCMAKE_BUILD_TYPE="$build_type"
+  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+)
+if [ "${MINININJAS_CCACHE:-0}" = 1 ] && command -v ccache >/dev/null; then
+  cmake_args+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+fi
+
+log "configuring ($build_type, arm64-v8a, API 26)"
+cmake "${cmake_args[@]}"
+
+log "building with $jobs jobs"
+cmake --build "$build_dir" --parallel "$jobs"
+
+# ── Package ──────────────────────────────────────────────────────────────────
+if [ "$native_only" = 1 ]; then
+  log "native build finished: $build_dir"
+  exit 0
+fi
+
+[ -x android/gradlew ] || die "android/gradlew is missing"
+
+# AGP packages whatever CMake writes into its own jniLibs directory; we build
+# out of tree, so stage the .so files where Gradle looks for them.
+jni_dir=android/app/src/main/jniLibs/arm64-v8a
+rm -rf "$jni_dir"
+mkdir -p "$jni_dir"
+shopt -s nullglob
+staged=0
+for so in "$build_dir"/*/*.so "$build_dir"/*/*/*.so; do
+  cp -f "$so" "$jni_dir/"
+  staged=$((staged + 1))
+done
+shopt -u nullglob
+[ "$staged" -gt 0 ] || die "no .so files were produced in $build_dir"
+log "staged $staged native libraries in $jni_dir"
+
+log "packaging (assemble${variant^})"
+(cd android && ./gradlew --no-daemon "assemble${variant^}")
+
+apk="android/app/build/outputs/apk/$variant/app-$variant.apk"
+[ -f "$apk" ] || die "APK was not produced at $apk"
+log "APK: $repo_root/$apk"
