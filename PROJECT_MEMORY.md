@@ -14,6 +14,16 @@
 существующего Switch-порта **ReXGlue**: `infriker/mini-ninjas-nx`
 (<https://github.com/infriker/mini-ninjas-nx>).
 
+### 1.1 Эмулятор запрещён (ADR-013)
+
+Порт **нативный**. В сборке нет интерпретатора и нет JIT PowerPC: гостевой код
+существует только как AArch64-код, сгенерированный `rexglue codegen` **до** сборки
+APK. GPU: `rexgpu-xenos` разбирает ring команд игры и транслирует микрокод шейдеров
+Xenos в SPIR-V → Vulkan. HLE ядра — прямые вызовы, не эмуляция.
+
+Следствие: **`default.xex` нужен на этапе сборки**, а не в рантайме. Поэтому его нет в
+репозитории, а полная сборка идёт через `workflow_dispatch` с вашим файлом.
+
 ## 2. Главный репозиторий работы
 
 | Что | Где |
@@ -21,6 +31,7 @@
 | Наш репозиторий (ветка сессии) | `INurasI/Sjsjsjsjsjnsnsninhahs`, ветка `arena/6c592a14-sjsjsjsjsjnsnsninhahs` |
 | База (Switch-порт) | `infriker/mini-ninjas-nx` v1.0.8 |
 | SDK (upstream, с Android-поддержкой) | `rexglue/rexglue-sdk` **v0.10.0** (тег, коммит `f5337cd`) |
+| SDK, который реально вендорен | `Gl1ch5555/f1-2012-android` → `sdk/` (GPL-3.0, ADR-011) |
 | SDK (Switch-форк, на нём собран MNX) | `nx-mod/rexglue-sdk-nx` коммит `678f3ff20ef4229b2653410da7e8328973b2f081` |
 
 ## 3. Железные факты, которые НЕ надо перепроверять заново
@@ -93,11 +104,11 @@ docs/
   JOURNAL.md               ← хронологический журнал всех шагов (дата → что → результат)
   ANALYSIS.md              ← технический разбор исходников MNX и SDK
   BUILD.md                 ← как собрать локально и в CI
-  TESTING.md               ← как тестировать, что считать «качественным»
-android/                   ← Gradle-проект APK
-native/                    ← CMake: libmain.so, оверлеи SDK, JNI
-scripts/                   ← сборка/подготовка (идемпотентные bash-скрипты)
-patches/                   ← патчи SDK (только реально необходимые Mini Ninjas)
+  TESTING.md               ← как тестировать (пока не создан)
+android/                   ← Gradle-проект APK (лаунчер + GameActivity)
+native/                    ← CMake: libmain.so, JNI, исходники порта
+scripts/                   ← generate.sh (кодоген), build_android_native.sh (APK)
+sdk/                       ← ВЕНДОРЕН (ADR-011); thirdparty — скриптом (ADR-012)
 game/                      ← игровые файлы пользователя (git-ignored)
 generated/                 ← результат codegen (git-ignored)
 ```
@@ -108,8 +119,10 @@ generated/                 ← результат codegen (git-ignored)
    (успех/провал), что дальше. Формат:
    `## YYYY-MM-DD — <короткое название>` + `### Сделано / ### Результат / ### Дальше`.
 2. **`docs/STATUS.md` обновляется в том же шаге**, где меняется состояние.
-3. **Не коммитить**: игровые файлы, `generated/`, `sdk/`, бинарники сборки.
-   См. `.gitignore`.
+3. **Не коммитить**: игровые файлы (`game/`, `*.xex`, `*.dslib`), `generated/`,
+   `build/`, `*.apk`, бинарники. **`sdk/` наоборот коммитится** — это вендоренный
+   SDK (ADR-011), кроме `sdk/thirdparty/`, где в git только дельта из 74 файлов,
+   остальное тянет `tools/fetch_thirdparty.py` (ADR-012). См. `.gitignore`.
 4. **Код пишем только тот, который нужен порту**: рекомпиляция — через upstream
    `rexglue codegen`; обвязка — лаунчер + минимум правок SDK.
 5. **Не «улучшать» игру и не выдумывать фичи.** Порт должен запускать игру как есть.
@@ -119,7 +132,7 @@ generated/                 ← результат codegen (git-ignored)
 
 ## 7. Как продолжить (чек-лист восстановления контекста)
 
-1. Прочитать `docs/STATUS.md`.
+1. Прочитать `docs/STATUS.md`, затем `docs/BUILD.md`, если речь о сборке.
 2. Прочитать последние 5 записей `docs/JOURNAL.md`.
 3. Открыть `docs/ROADMAP.md`, найти первый этап со статусом `⏳/🔵`.
 4. Работать. Писать в журнал. Обновлять статус.
