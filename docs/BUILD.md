@@ -40,10 +40,17 @@ NDK ищется в `$ANDROID_HOME/ndk/27.2.12479018`, либо задайте `
 
 ## 2. Стадия 1 — кодоген (нужен ваш диск)
 
+Импорт файлов игры из архива разобран отдельно: **[IMPORT_GAME.md](IMPORT_GAME.md)**.
+
 ```bash
-cp /path/to/your/default.xex game/default.xex    # game/ в .gitignore
+# Из архива (в том числе многотомного .7z.001): см. docs/IMPORT_GAME.md
+scripts/import_game.sh ~/Downloads/Данные.7z.001
+
 scripts/generate.sh
 ```
+
+Если архив не открывается — сначала прочитайте **[IMPORT_GAME.md](IMPORT_GAME.md)**:
+самые частые причины — многотомный `.7z.001/.002` и отсутствие 7-Zip.
 
 Скрипт:
 

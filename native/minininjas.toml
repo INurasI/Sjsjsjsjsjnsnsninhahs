@@ -1,3 +1,6 @@
+# Paths are relative to THIS file (native/), not to the repository root: the
+# codegen resolves them against the manifest's directory. The build reads
+# generated/ and game/ from the repository root.
 [project]
 # Templates overridden by the port (pch_h: the PCH also includes
 # minininjas_native.h, so the handwritten hook sources compile with the
@@ -5,11 +8,11 @@
 template_dir = "templates"
 sdk_version = "0.10.0"
 name = "minininjas"
-game_root = "assets/game"
+game_root = "../game"
 
 [entrypoint]
-file_path = "assets/game/default.xex"
-out_directory_path = "generated"
+file_path = "../game/default.xex"
+out_directory_path = "../generated"
 includes = []
 
 [entrypoint.functions]

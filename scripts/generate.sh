@@ -26,7 +26,17 @@ die() { printf '\033[1;31m[minininjas] %s\033[0m\n' "$*" >&2; exit 1; }
 clean=0
 [ "${1:-}" = --clean ] && clean=1
 
-[ -f game/default.xex ] || die "game/default.xex is missing. Copy your own disc here first."
+if [ ! -f game/default.xex ]; then
+  # A fresh checkout has no game data. If an archive is at hand, import it now
+  # instead of failing with a message the user has to act on separately.
+  die "game/default.xex is missing.
+
+Import your own copy first:
+  scripts/import_game.sh ~/Downloads/Данные.7z.001
+  (or put an extracted default.xex + scenes/, movies/, audio/ into game/)
+
+If the archive will not open: docs/IMPORT_GAME.md"
+fi
 size=$(wc -c < game/default.xex | tr -d ' ')
 [ "$size" = "$XEX_SIZE" ] || die "default.xex is $size bytes, expected $XEX_SIZE. Wrong disc or wrong version?"
 

@@ -25,12 +25,15 @@
 ## Сборка
 
 ```bash
-cp /path/to/default.xex game/
-scripts/generate.sh              # хост: .xex → C++ (10–20 мин, один раз)
+scripts/import_game.sh ~/Downloads/Данные.7z.001   # .7z/.zip/.rar/папка
+scripts/generate.sh                                # хост: .xex → C++ (10–20 мин)
 scripts/build_android_native.sh  # NDK: C++ → APK
 ```
 
-Подробности, требования к инструментам и разбор ошибок: **[docs/BUILD.md](docs/BUILD.md)**.
+Архив не открывается (`.7z.001/.002`, нет 7-Zip, внутри `.iso`)? —
+**[docs/IMPORT_GAME.md](docs/IMPORT_GAME.md)**.
+
+Требования к инструментам и разбор ошибок сборки: **[docs/BUILD.md](docs/BUILD.md)**.
 
 Без `default.xex` соберётся **smoke**-версия: APK запускается, показывает лаунчер и
 честно сообщает, что данных игры нет. Это проверка инфраструктуры, а не игра.
@@ -61,6 +64,7 @@ generated/  результат кодогена (не коммитится)
 ## Документация
 
 - **[docs/STATUS.md](docs/STATUS.md)** — что сделано сейчас, что блокирует
+- **[docs/IMPORT_GAME.md](docs/IMPORT_GAME.md)** — подготовка файлов игры из архива
 - **[docs/BUILD.md](docs/BUILD.md)** — сборка шаг за шагом
 - **[docs/DECISIONS.md](docs/DECISIONS.md)** — ADR: почему выбраны SDK, лицензии, архитектура
 - **[docs/JOURNAL.md](docs/JOURNAL.md)** — хронология работы
