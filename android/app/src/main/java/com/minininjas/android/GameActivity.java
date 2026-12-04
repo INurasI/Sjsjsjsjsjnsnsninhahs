@@ -25,12 +25,10 @@ public class GameActivity extends SDLActivity {
     private static final String TAG = "MiniNinjas";
 
     private static String sGameRoot;
-    private static String sShaderLibrary;
 
     /** Called by {@link LauncherActivity} before starting this activity. */
-    static void configure(String gameRoot, String shaderLibrary) {
+    static void configure(String gameRoot) {
         sGameRoot = gameRoot;
-        sShaderLibrary = shaderLibrary;
     }
 
     @Override
@@ -52,16 +50,10 @@ public class GameActivity extends SDLActivity {
             }
             MiniNinjasNative.setGameRoot(root);
 
-            String shaders = sShaderLibrary;
-            if (shaders == null) {
-                File dslib = new File(root, "minininjas_shaders.dslib");
-                if (dslib.isFile()) {
-                    shaders = dslib.getAbsolutePath();
-                }
-            }
-            if (shaders != null) {
-                MiniNinjasNative.setShaderLibrary(shaders);
-            }
+            // No shader library is passed: the Vulkan backend translates the
+            // game's Xenos microcode to SPIR-V at run time, so the Switch
+            // port's prebuilt .dslib is neither needed nor readable here
+            // (docs/DECISIONS.md, ADR-014).
             Log.i(TAG, "game root: " + root);
         }
 

@@ -9,6 +9,32 @@
 ```
 Новые записи — **сверху**.
 
+## 2026-12-04 — Этап 1в: `.dslib` не нужен (ADR-014)
+
+### Сделано
+1. Проверено, зачем Switch-порту `minininjas_shaders.dslib`: чтение файла
+   (`src/minininjas_gpu.cpp:274`) находится **внутри** `#if MINININJAS_DEKO3D` (строки
+   224–275), а заголовок `shaders/ds_shader_library.h` говорит прямо — библиотека питает
+   deko3d-рендерер.
+2. Проверено, что делает наш бэкенд: `VulkanPipelineCache` вызывает
+   `SpirvShaderTranslator`/`TranslateAnalyzedShader` и транслирует микрокод Xenos в SPIR-V
+   **при создании пайплайна**. Загрузки предзапечённых SPIR-V с диска нет.
+3. Наш `GetShaderLibrary()` не вызывался ниоткуда → мёртвая ветка.
+4. **ADR-014**: `.dslib` для Android не нужен. Убран из блокеров в `STATUS.md`, из
+   `README.md`, из `PROJECT_MEMORY.md`.
+5. Удалён мёртвый код: `setShaderLibrary` (JNI + Java), `sShaderLibrary`,
+   `g_shader_library`, `GetShaderLibrary`, `SetShaderLibrary`.
+6. Убран неиспользуемый импорт `java.io.File` в `LauncherActivity`.
+
+### Результат
+✅ Требований к пользователю стало меньше: нужен только `default.xex` + файлы игры.
+✅ JNI-сигнатуры сверены скриптом: 3 метода Java ↔ 3 экспорта C++, лишних нет.
+✅ Неиспользуемых импортов в Java-файлах нет.
+
+### Дальше
+- Первый прогон `android-smoke.yml`.
+- `default.xex` → кодоген → запуск на устройстве.
+
 ## 2026-12-04 — Этап 1б: сборка, Gradle, CI; порт объявлен нативным
 
 ### Сделано

@@ -338,3 +338,52 @@ Mini Ninjas для Xbox 360 можно запустить на Android двум�
 - `generated/` в git не попадает: он производен от копирайтного `.xex`.
 - Smoke-сборка (без `.xex`) существует только для проверки инфраструктуры; она
   **не запускает игру** и не является эмулятором-фолбэком.
+
+---
+
+## ADR-014 — `minininjas_shaders.dslib` для Android не нужен
+
+**Дата:** 2026-12-04 · **Статус:** Принято (снимает пункт 2 из блокеров)
+
+**Контекст.**
+Switch-порт Mini Ninjas требует на SD-карте `minininjas_shaders.dslib` — пакет, где
+для каждого оригинального контейнера шейдера Xenos лежит заранее собранный SPIR-V.
+Без него NRO не рисует. Возник вопрос, нужен ли он Android-порту.
+
+**Что проверено в исходниках.**
+
+1. `mini-ninjas-nx/src/minininjas_gpu.cpp:274` — чтение файла:
+   ```cpp
+   #if MINININJAS_DEKO3D                     // ← строка 224 … #endif строка 275
+     ...
+     minininjas::shaders::Global().Cargar(shader_dir / "minininjas_shaders.dslib");
+   #endif
+   ```
+   Вызов находится **внутри** деко3d-ветки. `MINININJAS_DEKO3D` — макрос Switch-сборки.
+2. `mini-ninjas-nx/shaders/ds_shader_library.h` — заголовок прямо пишет, что библиотека
+   питает **deko3d-рендерер** (`rex::x360::EntradaShader` для deko3d).
+3. В нашем порте `GetShaderLibrary()` **не вызывается ни из одного места** — цепочка
+   «Java → JNI → `g_shader_library`» существует, но не подключена к рантайму.
+4. `sdk/src/graphics/vulkan/pipeline_cache.cpp` вызывает
+   `TranslateAnalyzedShader()` и `SpirvShaderTranslator` — трансляция микрокода в SPIR-V
+   идёт **на лету**, при создании пайплайна. Загрузки предзапечённых SPIR-V с диска в
+   Vulkan-бэкенде нет (`LoadPipelineCache` / `pipeline_cache.bin` — не встречаются).
+
+**Решение.**
+`minininjas_shaders.dslib` **не требуется**. Switch-версия и Android-версия используют
+разные GPU-бэкенды с разными моделями загрузки шейдеров:
+
+| | Switch (deko3d) | Android (Vulkan) |
+|---|---|---|
+| Шейдеры | предзапечены в `.dslib` на PC | транслируются из микрокода при рантайме |
+| Кто читает | `minininjas::shaders::Global()` | `VulkanPipelineCache::TranslateAnalyzedShader` |
+| Нужен файл на устройстве | **да** | **нет** |
+
+**Последствия.**
+- Из требований к пользователю убран пункт про `.dslib` и `shadercache_dksh.bin`.
+- JNI-метод `setShaderLibrary` и поле `sShaderLibrary` **оставлены** как задел: если
+  понадобится предзагрузка шейдеров ради устранения рывков в первых кадрах, это будет
+  своя функция на стороне Vulkan-бэкенда, а не совместимость с `.dslib`.
+- Первые кадры могут быть медленнее из-за компиляции пайплайнов. Если это станет
+  проблемой — делать дисковый кэш **Vulkan**-пайплайнов (`VkPipelineCache`), а не
+  читать Switch-формат.

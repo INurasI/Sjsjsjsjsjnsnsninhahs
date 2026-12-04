@@ -45,13 +45,12 @@ namespace minininjas::android {
 //   * game root: a POSIX directory that already holds default.xex, scenes/,
 //     movies/ and the rest. The launcher either imports the disc once or mounts
 //     it in place, but by the time we get here it is a normal folder.
-//   * shader library: minininjas_shaders.dslib, built from the user's own disc
-//     by the port's shader tooling (not distributed).
+// No shader library is passed in: the Vulkan backend translates the game's
+// Xenos microcode to SPIR-V while creating pipelines, so the Switch port's
+// prebuilt minininjas_shaders.dslib is not used here (ADR-014).
 void SetGameRoot(const std::string& path);
-void SetShaderLibrary(const std::string& path);
 
 const std::string& GetGameRoot();
-const std::string& GetShaderLibrary();
 
 }  // namespace minininjas::android
 

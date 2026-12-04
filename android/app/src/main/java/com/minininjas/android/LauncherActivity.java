@@ -17,7 +17,6 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -240,10 +239,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void startGame() {
-        File root = GameData.gameRoot(this);
-        File dslib = new File(root, "minininjas_shaders.dslib");
-        GameActivity.configure(root.getAbsolutePath(),
-                dslib.isFile() ? dslib.getAbsolutePath() : null);
+        GameActivity.configure(GameData.gameRoot(this).getAbsolutePath());
         startActivity(new Intent(this, GameActivity.class));
     }
 

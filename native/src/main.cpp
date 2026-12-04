@@ -36,7 +36,6 @@ REXCVAR_DEFINE_BOOL(minininjas_local_regs, true, "MiniNinjas",
 namespace minininjas::android {
 namespace {
 std::string g_game_root;
-std::string g_shader_library;
 
 const char* EnvOrEmpty(const char* name) {
   const char* value = std::getenv(name);
@@ -45,20 +44,12 @@ const char* EnvOrEmpty(const char* name) {
 }  // namespace
 
 void SetGameRoot(const std::string& path) { g_game_root = path; }
-void SetShaderLibrary(const std::string& path) { g_shader_library = path; }
 
 const std::string& GetGameRoot() {
   if (g_game_root.empty()) {
     g_game_root = EnvOrEmpty("MINININJAS_GAME_ROOT");
   }
   return g_game_root;
-}
-
-const std::string& GetShaderLibrary() {
-  if (g_shader_library.empty()) {
-    g_shader_library = EnvOrEmpty("MINININJAS_SHADERS");
-  }
-  return g_shader_library;
 }
 
 bool FullBuild() {
@@ -94,11 +85,6 @@ JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setGameRoot(
                                                                               jclass,
                                                                               jstring path) {
   minininjas::android::SetGameRoot(minininjas::android::FromJavaString(env, path));
-}
-
-JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setShaderLibrary(
-    JNIEnv* env, jclass, jstring path) {
-  minininjas::android::SetShaderLibrary(minininjas::android::FromJavaString(env, path));
 }
 
 JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setAppFolder(JNIEnv* env,

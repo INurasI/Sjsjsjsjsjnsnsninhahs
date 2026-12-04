@@ -46,9 +46,6 @@ final class MiniNinjasNative {
     /** Points the runtime at the imported game tree ({@code <files>/game}). */
     static native void setGameRoot(String path);
 
-    /** Optional: an alternative shader library built from the user's disc. */
-    static native void setShaderLibrary(String path);
-
     /** True when the native side was compiled with the real game code. */
     static native boolean isFullBuild();
 }

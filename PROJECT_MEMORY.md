@@ -71,10 +71,12 @@ Xenos в SPIR-V → Vulkan. HLE ядра — прямые вызовы, не э�
    `rexglue codegen`, значит нельзя собрать финальный рабочий APK — **только smoke-сборку**
    оболочки. Это записано в `docs/STATUS.md` как BLOCKER.
 8. **Артефакты релиза MNX v1.0.8** (`mini-ninjas.nro`, 42 МБ) содержат рекомпилированный
-   код игры и под GPL-3.0 не переиспользуются. Шейдерный пакет (`minininjas_shaders.dslib`)
-   в релиз не входит и на Switch-стороне отсутствует (собирается отдельно).
-   `mini-ninjas-runtime.zip` скачать не удалось: `release-assets.githubusercontent.com`
-   не в списке разрешённых хостов песочницы.
+   код игры и под GPL-3.0 не переиспользуются.
+   Шейдерный пакет `minininjas_shaders.dslib` лежит в `mini-ninjas-runtime.zip` того же
+   релиза (1.2 МБ), но **Android-порту он не нужен** — см. ADR-014: файл читается
+   только под `#if MINININJAS_DEKO3D`, а `rexgpu-xenos` транслирует микрокод в SPIR-V
+   в рантайме. Скачать zip из песочницы всё равно нельзя
+   (`release-assets.githubusercontent.com` не в списке разрешённых хостов).
 
 ## 4. Выбранная архитектура (кратко)
 
