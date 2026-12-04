@@ -21,6 +21,7 @@
 1. **`default.xex`** (Mini Ninjas, Xbox 360). Требования:
    - 7 712 768 байт, Title ID `534307E4`
    - SHA-256 `2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6`
+   - Проверка версии: `scripts/inspect_xex.py default.xex` (MATCH или отчёт о том, чем файл отличается)
    Без него **нельзя** выполнить `rexglue codegen` → нельзя собрать рабочий APK
    (только «smoke»-сборка оболочки).
 2. ~~`minininjas_shaders.dslib`~~ — **не нужен** на Android (проверено, ADR-014).

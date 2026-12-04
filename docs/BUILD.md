@@ -130,7 +130,7 @@ SMOKE — это **не** фолбэк-эмулятор и не «игра с з
 | Симптом | Причина и что делать |
 |---|---|
 | `SDL3 is missing from .../sdk/thirdparty` | Не выполнен `python3 tools/fetch_thirdparty.py` |
-| `default.xex has the wrong hash` | Другая ревизия игры. Порт рассчитан на `534307E4` |
+| `default.xex has the wrong hash` | Другая ревизия игры. Порт рассчитан на одну: проверьте `scripts/inspect_xex.py default.xex` |
 | `patch_coroutines.py: found 0 functions` | `generated/` от другой ревизии или не перегенерирован |
 | `failed to load libmain.so` на устройстве | Убедитесь, что APK arm64-v8a и устройство 64-битное |
 | Чёрный экран при старте | `adb logcat -s MiniNinjas ReXGlue SDL` — SDK пишет причину |
