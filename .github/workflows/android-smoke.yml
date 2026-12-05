@@ -176,6 +176,27 @@ jobs:
             exit 1
           fi
 
+      - name: Show what the build actually did
+        if: always()
+        run: |
+          # The APK is produced by a shell script whose output was captured in
+          # build.log. Print its tail as annotations regardless of outcome, so
+          # "the build passed but there is no APK" can be diagnosed instead of
+          # guessed at.
+          if [ -f build.log ]; then
+            echo "build.log lines: $(wc -l < build.log)"
+            grep -nE "minininjas\]|gradlew|assemble|BUILD|FAILURE|APK|staged" build.log \
+              | tail -50 | while IFS= read -r line; do
+                echo "::notice title=build-log::$line"
+              done
+          else
+            echo "::error title=build-log::no build.log was written"
+          fi
+          echo "--- any apk anywhere ---"
+          find android -name '*.apk' 2>/dev/null | head -10 || true
+          echo "--- jniLibs staged ---"
+          ls -la android/app/src/main/jniLibs/arm64-v8a/ 2>/dev/null || true
+
       - name: Verify the APK
         run: |
           # The build script checks a fixed name, but AGP appends -unsigned when
