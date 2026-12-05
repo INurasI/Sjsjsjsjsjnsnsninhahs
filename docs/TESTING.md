@@ -12,8 +12,14 @@
 ## 0. Подготовка
 
 ```bash
-# Скачать артефакт из прогона android-project-apk.yml
-# (minininjas-android-full-arm64, ~71 МБ, внутри .apk)
+# Скачать APK из черновика релиза (вкладка Releases -> "Mini Ninjas APK (draft)")
+# https://github.com/INurasI/Sjsjsjsjsjnsnsninhahs/releases/tag/apk-latest
+# Черновик виден только владельцу репозитория, но скачать файл можно
+# и обычной ссылкой:
+#   https://github.com/INurasI/Sjsjsjsjsjnsnsninhahs/releases/download/apk-latest/app-release.apk
+# Тот же файл лежит и в артефакте прогона android-project-apk.yml
+# (minininjas-android-full-arm64, ~75 МБ, внутри .apk), но у артефактов
+# срок жизни один день, а черновик релиза живёт до следующей сборки.
 
 adb install -r app-release.apk
 adb logcat -c
