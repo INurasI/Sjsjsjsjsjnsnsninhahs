@@ -74,9 +74,21 @@ else
   # CI runner those packages do not exist. REXGLUE_HOST_TOOLS_ONLY keeps SDL in
   # console mode and makes rexruntime static, so the tool has one allocator
   # instead of two. Two libc++ copies gave 'double free or corruption'.
+  # Decide by whether the *build* can work, not by one directory: a default
+  # GitHub runner has /usr/include/X11 but no wayland-client or dbus headers,
+  # and SDL needs all of them at once. Every header below is required by the
+  # desktop path, so any missing one means the headless path is the right one.
   host_tools_only=OFF
-  if [ "${REXGLUE_FORCE_HEADLESS:-0}" = 1 ] || [ ! -d /usr/include/X11 ]; then
+  if [ "${REXGLUE_FORCE_HEADLESS:-0}" = 1 ]; then
     host_tools_only=ON
+  else
+    for header in /usr/include/X11/Xlib-xcb.h /usr/include/wayland-client.h \
+                  /usr/include/dbus-1.0/dbus/dbus.h /usr/include/alsa/asoundlib.h; do
+      if [ ! -f "$header" ]; then
+        host_tools_only=ON
+        break
+      fi
+    done
   fi
   log "host tools only: $host_tools_only"
 
@@ -84,8 +96,10 @@ else
         -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_TRACY=OFF \
         -DREXGLUE_HOST_TOOLS_ONLY="$host_tools_only"
   cmake --build "$tool_build" --target rexglue --parallel "$(getconf _NPROCESSORS_ONLN || echo 4)"
-  rexglue=$(find "$tool_build" -type f -name 'rexglue*' -perm -u+x | head -n 1)
-  [ -n "$rexglue" ] || die "the rexglue tool was not produced in $tool_build"
+  # The SDK's install rule puts the executable under sdk/out/<platform>/ rather
+  # than the build tree, so look there first and only then inside the build dir.
+  rexglue=$(find sdk/out "$tool_build" -type f -name 'rexglue' -perm -u+x 2>/dev/null | head -n 1)
+  [ -n "$rexglue" ] || die "the rexglue tool was not produced (looked in sdk/out and $tool_build)"
 fi
 
 # ── Codegen ──────────────────────────────────────────────────────────────────
