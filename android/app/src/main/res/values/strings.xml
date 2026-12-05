@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mini Ninjas</string>
+    <string name="launcher_subtitle">Android port — bring your own Xbox 360 copy</string>
+    <string name="select_game_data">Select game data</string>
+    <string name="play">Play</string>
+    <string name="game_data_missing">Game data is not imported yet.</string>
+    <string name="game_data_ready">Game data: %1$s</string>
+    <string name="smoke_build">This APK was built without the game (smoke build). It cannot run Mini Ninjas.</string>
+    <string name="importing">Importing game data… %1$d%%</string>
+    <string name="import_failed">Import failed: %1$s</string>
+    <string name="import_done">Game data imported.</string>
+    <string name="xex_not_found">default.xex was not found in the selected folder.</string>
+    <string name="xex_wrong_revision">default.xex is not the supported revision (Title ID 534307E4).</string>
+    <string name="controller_hint">A Bluetooth or USB gamepad is recommended.</string>
+</resources>

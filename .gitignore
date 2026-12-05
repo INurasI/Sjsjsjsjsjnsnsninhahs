@@ -1,0 +1,68 @@
+# ── Игровые файлы (НИКОГДА не коммитим, см. ADR-004) ─────────────────────────
+game/
+*.xex
+*.xexp
+*.iso
+*.ISO
+*.dslib
+*.dksh
+*.bin
+!native/thirdparty/**/*.bin
+assets/game/
+assets/game_root/
+default_image.bin
+
+# ── Сгенерированный код и артефакты codegen ─────────────────────────────────
+generated/
+generated-perf/
+# sdk/ — ВЕНДОРЕН (см. ADR-011). Сам SDK коммитим, но его тяжёлые
+# зависимости (19 992 файла / 415 МБ) тянутся tools/fetch_thirdparty.py.
+# Дельту порта (5 файлов) форсим через `git add -f` — см. ADR-012.
+sdk/thirdparty/*
+!sdk/thirdparty/CMakeLists.txt
+# These three carry this port's own patches and belong in the repository.
+# FFmpeg itself is not vendored: 85 MB of upstream sources that
+# tools/fetch_thirdparty.py restores.
+!sdk/thirdparty/ffmpeg-overlay/
+!sdk/thirdparty/libadrenotools/
+!sdk/thirdparty/spirv-cross/
+build/
+out/
+dist/
+
+# ── CMake / Ninja ───────────────────────────────────────────────────────────
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+.ninja_deps
+.ninja_log
+
+# ── Gradle / Android ────────────────────────────────────────────────────────
+.gradle/
+local.properties
+*.iml
+.idea/
+android/app/build/
+android/build/
+android/.cxx/
+android/app/src/main/jniLibs/
+*_symbols.zip
+
+# ── Python ──────────────────────────────────────────────────────────────────
+__pycache__/
+*.pyc
+
+# ── ОС / редакторы ──────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp
+*~
+
+# ── Временное ───────────────────────────────────────────────────────────────
+*.log
+tmp/
+
+# Files downloaded through the Google Drive connector: user data, never ours.
+google_drive/

@@ -1,0 +1,238 @@
+name: Android smoke build
+
+# Builds the APK without any game data.
+#
+# This is the workflow that must stay green: it compiles the whole native stack
+# (ReXGlue SDK, SDL3, Vulkan, the port's own code) and packages a working
+# launcher APK. If it passes, the Android half of the port is intact.
+#
+# The APK it produces cannot run Mini Ninjas: default.xex is copyrighted and is
+# never committed or downloaded by CI. For a playable build see
+# android-full.yml, which takes the executable as a workflow input.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'android/**'
+      - 'sdk/**'
+      - 'scripts/**'
+      - 'tools/**'
+      - 'docs/**'
+      - '.github/workflows/android-smoke.yml'
+  pull_request:
+    paths:
+      - 'native/**'
+      - 'android/**'
+      - 'sdk/**'
+      - 'scripts/**'
+      - 'tools/**'
+      - '.github/workflows/android-smoke.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: '27.2.12479018'
+  CMAKE_VERSION: '3.30.5'
+
+jobs:
+  assemble:
+    name: Build launcher APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      # sdk/thirdparty is 19 992 files (FFmpeg, SDL3, Vulkan-Headers, glslang).
+      # Fetching it once and caching it turns a ~4 minute download into a
+      # ~20 second restore.
+      - name: Cache third-party sources
+        id: thirdparty
+        uses: actions/cache@v4
+        with:
+          path: sdk/thirdparty
+          key: thirdparty-${{ runner.os }}-${{ hashFiles('tools/fetch_thirdparty.py') }}
+
+      - name: Fetch third-party sources
+        if: steps.thirdparty.outputs.cache-hit != 'true'
+        run: python3 tools/fetch_thirdparty.py
+
+      - name: Sanity check the source tree
+        run: |
+          test -f sdk/thirdparty/sdl3/CMakeLists.txt
+          test -d sdk/thirdparty/FFmpeg
+          test -f native/CMakeLists.txt
+          test -f android/app/src/main/cpp/CMakeLists.txt
+          echo "thirdparty files: $(find sdk/thirdparty -type f | wc -l)"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Compile the launcher Java sources
+        # javac in a minute instead of discovering a typo after the ten-minute
+        # native build. SDL's Java is on the sourcepath so SDLActivity resolves
+        # as a real superclass: without it, every @Override in GameActivity
+        # reports "does not override a supertype method", which looks like a bug
+        # in our code and is not one.
+        run: |
+          set -euo pipefail
+          PLATFORM_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          test -f "$PLATFORM_JAR"
+          SDL_JAVA="sdk/thirdparty/sdl3/android-project/app/src/main/java"
+          test -d "$SDL_JAVA"
+          # R is produced by AGP from res/ during assemble, so a bare javac run
+          # has none. Generating the same shape here (one public static final
+          # int per resource) is enough to type-check the sources that use it.
+          R_SRC=/tmp/javac-gen
+          R_GEN="$R_SRC/com/minininjas/android"
+          mkdir -p "$R_GEN"
+          {
+            echo 'package com.minininjas.android;'
+            echo 'public final class R {'
+            echo '  public static final class string {'
+            for name in $(grep -o 'name="[a-z_]*"' android/app/src/main/res/values/strings.xml \
+                          | sed 's/name="//;s/"//'); do
+              echo "    public static final int $name = 0;"
+            done
+            echo '  }'
+            echo '  public static final class attr {'
+            echo '    public static final int progress = 0;'
+            echo '  }'
+            echo '}'
+          } > "$R_GEN/R.java"
+          mkdir -p /tmp/javac-check
+          set +e
+          # SDLActivity references SDLGenericMotionListener_API14, which lives in
+          # SDLControllerManager.java rather than in a file of its own. javac
+          # does not search the sourcepath for a class when the referring file
+          # was named explicitly, so every SDL source has to be listed too.
+          javac -proc:none -d /tmp/javac-check \
+                -classpath "$PLATFORM_JAR" \
+                -sourcepath "android/app/src/main/java:$SDL_JAVA:$R_SRC" \
+                android/app/src/main/java/com/minininjas/android/*.java \
+                "$SDL_JAVA"/org/libsdl/app/*.java > javac.log 2>&1
+          javac_status=$?
+          set -e
+          cat javac.log
+          if [ "$javac_status" -ne 0 ]; then
+            # Surface the first few errors as workflow annotations: the raw log
+            # lives on a blob host that some clients cannot read, but the
+            # annotations come back with the run itself.
+            head -40 javac.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error title=javac::$line"
+            done
+            exit 1
+          fi
+          echo "launcher sources compile cleanly"
+
+      - name: Install Android SDK components
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' \
+                        "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+          # The runner image exports no NDK path, and the build script needs an
+          # explicit one: the image's preinstalled NDK is a different revision.
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ccache-android-${{ runner.os }}-${{ hashFiles('sdk/src/**', 'native/**') }}
+          max-size: 2G
+
+      - name: Build APK
+        env:
+          MINININJAS_CCACHE: '1'
+        run: |
+          chmod +x scripts/*.sh android/gradlew
+
+          # Capture the build so a failure can be reported where it is readable:
+          # the Actions log is served from a blob host that some clients cannot
+          # reach, while annotations come back with the run itself.
+          #
+          # set +e wraps only this call. Leaving it on made a failed compile
+          # report a green step, because the exit status was never re-raised.
+          status=0
+          set +e
+          scripts/build_android_native.sh > build.log 2>&1
+          status=$?
+          set -e
+          cat build.log
+
+          if [ "$status" -ne 0 ]; then
+            # Annotations are capped at about twenty per step, so send the
+            # compiler's own error lines only - no warnings, no context.
+            if grep -qE ": error:|error: " build.log; then
+              grep -E ": error:|error: " build.log | head -8 | cut -c1-380 \
+                | while IFS= read -r line; do
+                    echo "::error title=build::$line"
+                  done
+            fi
+            # The last few lines say how far the build got.
+            tac build.log | head -4 | tac | nl -ba | while IFS= read -r line; do
+              echo "::error title=build-end::$line"
+            done
+            exit 1
+          fi
+
+      - name: Verify the APK
+        run: |
+          # AGP appends -unsigned when no signing config matches, so locate
+          # whatever was actually produced rather than assuming a name.
+          APK=$(find android/app/build/outputs/apk -name '*.apk' -type f 2>/dev/null | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error title=apk::no APK under android/app/build/outputs/apk"
+            find android/app/build/outputs -maxdepth 4 -type d 2>/dev/null | head -20 || true
+            exit 1
+          fi
+          echo "APK: $APK"
+          unzip -l "$APK" | tee apk-contents.txt
+          ls -lh "$APK"
+          # What has to be inside: the game, SDL, the GPU plugin the loader
+          # dlopens by name, and the C++ runtime the rest of them link.
+          missing=""
+          for entry in lib/arm64-v8a/libmain.so \
+                       lib/arm64-v8a/libSDL3.so \
+                       lib/arm64-v8a/librexgpu-xenos.so \
+                       lib/arm64-v8a/libc++_shared.so; do
+            if grep -q "$entry" apk-contents.txt; then
+              echo "present: $entry"
+            else
+              missing="$missing $entry"
+              echo "::error title=apk::missing $entry"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=apk::APK is missing:$missing"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minininjas-android-smoke-arm64
+          # Wildcard: the file is app-release.apk when signed, app-release-unsigned.apk
+          # otherwise, and either is a valid artifact to install by hand.
+          path: android/app/build/outputs/apk/release/*.apk
+          retention-days: 14
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build.log
+            javac.log
+            build/android-arm64-*/**/*.log
+            apk-contents.txt
+          if-no-files-found: ignore
