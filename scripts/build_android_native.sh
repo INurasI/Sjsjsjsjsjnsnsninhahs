@@ -61,7 +61,15 @@ fi
 
 command -v cmake >/dev/null || die "cmake is not on PATH"
 
-jobs=${MINININJAS_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
+# The GitHub runner has 4 cores and 16 GB, and the SDK's 823 translation units
+# include some very heavy Vulkan/graphics files. Four parallel clang processes
+# can exceed that: the log ended mid-compile with no error line at all, which is
+# what a killed process looks like. Two is still fast and leaves headroom.
+default_jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+if [ "$default_jobs" -gt 2 ]; then
+  default_jobs=2
+fi
+jobs=${MINININJAS_JOBS:-$default_jobs}
 
 # ── Third-party sources ──────────────────────────────────────────────────────
 # sdk/thirdparty is not committed (ADR-012): 19 992 files of FFmpeg, SDL3,
@@ -107,7 +115,21 @@ log "configuring ($build_type, arm64-v8a, API 26)"
 cmake "${cmake_args[@]}"
 
 log "building with $jobs jobs"
+# If the build dies without printing an error, the process was almost certainly
+# killed (the OOM killer says nothing useful through ninja). Record what the
+# machine looked like, so the log itself tells the two cases apart.
+log "memory: $(free -m 2>/dev/null | awk '/^Mem:/{print $2" MB total, "$7" MB available"}')"
+build_status=0
+set +e
 cmake --build "$build_dir" --parallel "$jobs"
+build_status=$?
+set -e
+if [ "$build_status" -ne 0 ]; then
+  log "native build FAILED with status $build_status"
+  log "memory after failure: $(free -m 2>/dev/null | awk '/^Mem:/{print $2" MB total, "$7" MB available"}')"
+  dmesg 2>/dev/null | grep -i "killed process" | tail -3 || true
+  exit "$build_status"
+fi
 
 # ── Package ──────────────────────────────────────────────────────────────────
 if [ "$native_only" = 1 ]; then
