@@ -1,5 +1,7 @@
 #include "minininjas_performance_hint.h"
 
+#include "minininjas_frame_budget.h"
+
 #include <dlfcn.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -39,9 +41,6 @@ enum class State {
 // session (the service went away) stays dead, and retrying it every frame
 // would cost more than the hint ever gives back.
 constexpr int kMaxConsecutiveFailures = 100;
-
-// The frame budget used when the system does not tell us its own rate.
-constexpr int64_t kFallbackFrameNanos = 1'000'000'000LL / 60;
 
 std::mutex g_mutex;
 State g_state = State::kIdle;
@@ -102,29 +101,24 @@ bool ResolveApi() {
   return true;
 }
 
-// The frame budget the system is told about.
-//
-// With a frame limit the player's own number is the truth. Without one the
-// game is allowed to run as fast as it can, so the budget is one display
-// refresh: the system itself says how often it wants to be called, and a
-// 120 Hz phone then gets a 8.3 ms budget instead of a 16.7 ms one.
-int64_t TargetNanosLocked() {
-  if (!g_enabled) {
+// What the system says its own refresh period is, in nanoseconds. 0 when it
+// does not say.
+int64_t PreferredRateLocked() {
+  if (!g_api.get_preferred_update_rate || !g_api.get_manager) {
     return 0;
   }
-  if (g_fps_limit > 0) {
-    return 1'000'000'000LL / g_fps_limit;
+  void* manager = g_api.get_manager();
+  if (manager == nullptr) {
+    return 0;
   }
-  if (g_api.get_preferred_update_rate && g_api.get_manager) {
-    void* manager = g_api.get_manager();
-    if (manager != nullptr) {
-      const int64_t preferred = g_api.get_preferred_update_rate(manager);
-      if (preferred > 0) {
-        return preferred;
-      }
-    }
-  }
-  return kFallbackFrameNanos;
+  const int64_t preferred = g_api.get_preferred_update_rate(manager);
+  return preferred > 0 ? preferred : 0;
+}
+
+// The frame budget the system is told about. The rule itself lives in
+// minininjas_frame_budget.h, where the host tests can read it.
+int64_t TargetNanosLocked() {
+  return budget::TargetFrameNanos(g_enabled, g_fps_limit, PreferredRateLocked());
 }
 
 // Creates the session. The threads are the ones registered so far: the

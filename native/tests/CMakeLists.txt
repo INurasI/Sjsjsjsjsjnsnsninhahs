@@ -30,6 +30,11 @@ add_executable(test_frame_limiter
     ../src/minininjas_frame_limiter.cpp)
 target_include_directories(test_frame_limiter PRIVATE ../src)
 
+# The frame budget is a header of pure arithmetic, so the test is the header.
+add_executable(test_frame_budget test_frame_budget.cpp)
+target_include_directories(test_frame_budget PRIVATE ../src)
+
 enable_testing()
 add_test(NAME settings COMMAND test_settings)
 add_test(NAME frame_limiter COMMAND test_frame_limiter)
+add_test(NAME frame_budget COMMAND test_frame_budget)
