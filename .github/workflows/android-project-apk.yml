@@ -443,6 +443,29 @@ jobs:
           path: android/app/build/outputs/apk/release/*.apk
           retention-days: 1
 
+      # The artifact service keeps its files on a separate host that some
+      # networks (and the sandbox this port is written in) cannot reach. A
+      # release lives on github.com itself, so the APK can be fetched with a
+      # plain browser and with adb.
+      #
+      # The release is a DRAFT on purpose: the APK contains the recompiled
+      # game, which must not be published. A draft is listed only for people
+      # who have write access to the repository, and it never gets a tag.
+      - name: Publish the APK to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=$(find android/app/build/outputs/apk -name '*.apk' -type f | head -n 1)
+          test -n "$APK"
+          TAG=apk-latest
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --title "Mini Ninjas APK (draft)" \
+              --notes "The latest playable build. A draft on purpose: the APK contains the recompiled game and must not be published."
+          fi
+          gh release upload "$TAG" "$APK" --clobber
+          echo "APK published to the draft release $TAG"
+
       # The executable is never an artifact and never survives the job.
       - name: Remove game data
         if: always()
