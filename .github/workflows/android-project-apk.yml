@@ -128,6 +128,10 @@ jobs:
         # reports "does not override a supertype method", which looks like a bug
         # in our code and is not one.
         run: |
+          # The runner executes this script with "bash -e", and errexit would
+          # kill the step on the failing javac pipeline before anything could
+          # report why it failed. Turn it off and handle the status by hand.
+          set +e
           set -uo pipefail
           PLATFORM_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
           if [ ! -f "$PLATFORM_JAR" ]; then
