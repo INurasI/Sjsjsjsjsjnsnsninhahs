@@ -23,10 +23,12 @@ final class MiniNinjasNative {
             return true;
         }
         try {
-            // SDL3 first: libmain.so links against it. "main" is ours and is
-            // also what SDLActivity's default getLibraries() loads, so loading
-            // it here first is harmless (bionic returns the cached handle).
+            // Same order as GameActivity.getLibraries(), and for the same
+            // reasons: SDL3 first, then rexruntime (a DT_NEEDED of libmain),
+            // then main. bionic returns the cached handle on a second load, so
+            // doing it here as well as in SDLActivity is harmless.
             System.loadLibrary("SDL3");
+            System.loadLibrary("rexruntime");
             System.loadLibrary("main");
             sLoaded = true;
             return true;

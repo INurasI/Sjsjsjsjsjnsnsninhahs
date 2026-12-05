@@ -66,3 +66,11 @@ tmp/
 
 # Files downloaded through the Google Drive connector: user data, never ours.
 google_drive/
+
+# ── Android signing key ─────────────────────────────────────────────────────
+# A debug keystore committed to the repository is the point: it is a throwaway
+# identity for a hobby port, never used for anything else. Keeping ONE fixed
+# key is what makes two builds installable over each other - every CI runner
+# otherwise generates a fresh ~/.android/debug.keystore, and Android then
+# refuses the second APK with "App not installed".
+!android/minininjas-debug.jks
