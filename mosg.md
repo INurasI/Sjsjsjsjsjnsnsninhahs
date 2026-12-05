@@ -236,3 +236,16 @@ resolve қабатына бөлшек масштаб енгізуді талап
 - Сборка с логами: коммит `70d1da6` упал на Gradle (причина не получена: лог недоступен).
   Тот же код в коммите `72a9ac3` (+ расширенный вывод ошибок в CI) — **success**, run `47542436972`.
   Вывод: падение нестабильное (вероятно ресурсы раннера), не ошибка кода.
+
+## 19. Лог с устройства: причина выхода из игры (TECNO KL4, Mali-G57)
+
+- Лог `logcat.txt`: игра стартует, `SDL_main` завершается через ~130 мс после запуска.
+  Причина: `Vulkan device 'Mali-G57' doesn't support fillModeNonSolid, but
+  vulkan_require_fill_mode_non_solid=true` → `Couldn't choose a compatible Vulkan physical
+  device` → `Graphics presentation setup failed: C0000001`.
+- Исправление: `REXCVAR_SET(vulkan_require_fill_mode_non_solid, false)` в `OnPreSetup`
+  (`native/src/minininjas_app.h`). SDK по своему описанию тогда рисует линии/точки сплошными.
+- Не решено: `vertexPipelineStoresAndAtomics` отсутствует → «vertex shader memory export draws
+  will be skipped». Игра запустится, но часть геометрии может не появиться. Нужна проверка
+  на устройстве; обходной путь в SDK пока не сделан.
+- execstack-запрет в логе (`avc: denied execstack`) — предупреждение, не причина выхода.

@@ -40,6 +40,8 @@ REXCVAR_DECLARE(int32_t, minininjas_fps_limit);
 #include "minininjas_native.h"
 REXCVAR_DECLARE(bool, minininjas_native_ramp);
 REXCVAR_DECLARE(bool, minininjas_worker_wait);
+// SDK cvar (sdk/src/ui/vulkan/vulkan_device.cpp).
+REXCVAR_DECLARE(bool, vulkan_require_fill_mode_non_solid);
 REXCVAR_DECLARE(bool, minininjas_local_regs);
 #endif
 
@@ -95,6 +97,11 @@ class MiniNinjasApp : public rex::ReXApp {
     // Before any guest thread exists, so they all inherit the big-core mask.
     minininjas::pacing::ApplyBigCoreAffinity();
     minininjas::pacing::Configure(REXCVAR_GET(minininjas_fps_limit));
+    // The SDK requires fillModeNonSolid by default and refuses the device without it.
+    // Mali-G57 (Helio/Mali mid-range) lacks it, so the game exited at Vulkan setup
+    // ("Couldn't choose a compatible Vulkan physical device", log from run on TECNO KL4).
+    // Off, line/point polygon modes fall back to solid fill, as the SDK documents.
+    REXCVAR_SET(vulkan_require_fill_mode_non_solid, false);
 #ifdef MINININJAS_FULL_BUILD
     minininjas::cpu::EnableNativeRamp(REXCVAR_GET(minininjas_native_ramp));
     minininjas::cpu::EnableWorkerWait(REXCVAR_GET(minininjas_worker_wait));
