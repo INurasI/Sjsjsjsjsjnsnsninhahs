@@ -68,8 +68,21 @@ else
     rm -rf generated "$tool_build"
   fi
   log "building the host rexglue tool (first run compiles the SDK, ~10-20 min)"
+
+  # The code generator is a console program. On a desktop with X11/Wayland and
+  # audio development packages it builds against them; on a bare container or a
+  # CI runner those packages do not exist. REXGLUE_HOST_TOOLS_ONLY keeps SDL in
+  # console mode and makes rexruntime static, so the tool has one allocator
+  # instead of two. Two libc++ copies gave 'double free or corruption'.
+  host_tools_only=OFF
+  if [ "${REXGLUE_FORCE_HEADLESS:-0}" = 1 ] || [ ! -d /usr/include/X11 ]; then
+    host_tools_only=ON
+  fi
+  log "host tools only: $host_tools_only"
+
   cmake -S sdk -B "$tool_build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-        -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_TRACY=OFF
+        -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_TRACY=OFF \
+        -DREXGLUE_HOST_TOOLS_ONLY="$host_tools_only"
   cmake --build "$tool_build" --target rexglue --parallel "$(getconf _NPROCESSORS_ONLN || echo 4)"
   rexglue=$(find "$tool_build" -type f -name 'rexglue*' -perm -u+x | head -n 1)
   [ -n "$rexglue" ] || die "the rexglue tool was not produced in $tool_build"

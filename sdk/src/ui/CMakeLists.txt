@@ -93,6 +93,9 @@ elseif(APPLE)
     set(REXUI_PLATFORM_SOURCES
         surface_mac.cpp
     )
+elseif(REXGLUE_HOST_TOOLS_ONLY)
+    # Codegen-only build: no X11/Wayland surface code is compiled in.
+    set(REXUI_PLATFORM_SOURCES )
 else()
     set(REXUI_PLATFORM_SOURCES
         surface_gnulinux.cpp

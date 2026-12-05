@@ -20,7 +20,9 @@ generated-perf/
 # Дельту порта (5 файлов) форсим через `git add -f` — см. ADR-012.
 sdk/thirdparty/*
 !sdk/thirdparty/CMakeLists.txt
-!sdk/thirdparty/FFmpeg/
+# These three carry this port's own patches and belong in the repository.
+# FFmpeg itself is not vendored: 85 MB of upstream sources that
+# tools/fetch_thirdparty.py restores.
 !sdk/thirdparty/ffmpeg-overlay/
 !sdk/thirdparty/libadrenotools/
 !sdk/thirdparty/spirv-cross/
@@ -61,3 +63,6 @@ Thumbs.db
 # ── Временное ───────────────────────────────────────────────────────────────
 *.log
 tmp/
+
+# Files downloaded through the Google Drive connector: user data, never ours.
+google_drive/

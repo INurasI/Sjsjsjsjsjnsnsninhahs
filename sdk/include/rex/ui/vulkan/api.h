@@ -32,7 +32,9 @@
 #endif
 #endif
 
-#if REX_PLATFORM_GNU_LINUX
+#if REX_PLATFORM_GNU_LINUX && !defined(REX_HOST_TOOLS_ONLY)
+// A codegen-only build links no window system, so the XCB/Wayland surface
+// extensions (and their headers) are not part of it.
 #ifndef VK_USE_PLATFORM_XCB_KHR
 #define VK_USE_PLATFORM_XCB_KHR
 #endif

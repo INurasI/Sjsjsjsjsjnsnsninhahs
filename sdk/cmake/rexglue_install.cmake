@@ -44,6 +44,13 @@ if(TARGET amd_fidelityfx_dx12)
     list(APPEND REXGLUE_INSTALL_FIDELITYFX_TARGETS amd_fidelityfx_dx12)
 endif()
 
+# Host-tools-only build: the codegen is run from the build tree, nothing is
+# packaged. Skipping the export also avoids demanding export sets for the static
+# runtime's dependencies.
+if(REXGLUE_HOST_TOOLS_ONLY)
+    return()
+endif()
+
 install(TARGETS ${REXGLUE_INSTALL_TARGETS}
     EXPORT rexglueTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}

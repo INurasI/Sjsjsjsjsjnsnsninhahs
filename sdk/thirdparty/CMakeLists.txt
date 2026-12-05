@@ -312,7 +312,26 @@ set(SDL_DUMMYVIDEO OFF CACHE BOOL "" FORCE)
 
 # Linux video and audio backends. Both video drivers are always built so the
 # one in use stays a runtime choice.
-if(UNIX AND NOT APPLE)
+#
+# REXGLUE_HOST_TOOLS_ONLY: the code generator is a console program. It never
+# opens a window and never plays audio, so it does not need X11, Wayland, ALSA,
+# PulseAudio or PipeWire *development* packages. In a headless container those
+# packages do not exist and the build cannot even configure. Setting this option
+# keeps SDL in console mode, which is all the codegen uses.
+option(REXGLUE_HOST_TOOLS_ONLY
+  "Build only host tools (codegen); skip desktop window and audio backends" OFF)
+if(REXGLUE_HOST_TOOLS_ONLY)
+    # Console-only: no window system, no audio server, no D-Bus session. These
+    # are the SDL options that pull in development headers the codegen does not
+    # use (dbus/dbus.h, xcb/xcb.h, wayland-client.h, alsa/asoundlib.h, ...).
+    foreach(_sdl_off
+            SDL_DBUS SDL_IBUS
+            SDL_X11 SDL_WAYLAND
+            SDL_ALSA SDL_JACK SDL_PULSEAUDIO SDL_PIPEWIRE SDL_SNDIO SDL_OSS)
+        set(${_sdl_off} OFF CACHE BOOL "" FORCE)
+    endforeach()
+endif()
+if(UNIX AND NOT APPLE AND NOT REXGLUE_HOST_TOOLS_ONLY)
     set(SDL_X11               ON  CACHE BOOL "" FORCE)
     set(SDL_WAYLAND           ON  CACHE BOOL "" FORCE)
     set(SDL_ALSA              ON  CACHE BOOL "" FORCE)

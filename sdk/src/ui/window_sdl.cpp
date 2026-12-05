@@ -37,6 +37,9 @@
 #include <rex/ui/surface_mac.h>
 #elif REX_PLATFORM_ANDROID
 #include <rex/ui/surface_android.h>
+#elif defined(REX_HOST_TOOLS_ONLY)
+// Codegen-only build: no window system exists, so no surface headers either.
+// SDL is still linked (the UI layer needs its symbols) but never opened.
 #else
 #include <X11/Xlib-xcb.h>
 #include <rex/ui/surface_gnulinux.h>
@@ -413,6 +416,9 @@ std::unique_ptr<Surface> WindowSDL::CreateSurfaceImpl(Surface::TypeFlags allowed
       return std::make_unique<AndroidNativeWindowSurface>(window, sdl_window_);
     }
   }
+#elif defined(REX_HOST_TOOLS_ONLY)
+  // No window system in a codegen-only build: there is nothing to wrap.
+  (void)allowed_types;
 #else
   SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);
   if (allowed_types & Surface::kTypeFlag_WaylandSurface) {

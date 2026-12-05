@@ -221,6 +221,32 @@ endif()
 # Build config as compile definition (multi-config generators don't know config at configure time)
 add_compile_definitions(REXGLUE_BUILD_CONFIG="$<CONFIG>")
 
+# Host tools only: the codegen is a console program, so the UI layer must not
+# reach for X11/Wayland headers. This macro lets window_sdl.cpp take the console
+# path instead of its desktop-Linux branch.
+if(REXGLUE_HOST_TOOLS_ONLY)
+    add_compile_definitions(REX_HOST_TOOLS_ONLY=1)
+
+    # rexruntime is a shared library, so the executable and the library would
+    # each statically link their own copy of the C++ standard library: two
+    # allocators, one heap, and an object allocated in one of them gets freed in
+    # the other. In this container that surfaces as "double free or corruption"
+    # as soon as the runtime is set up. Sharing one libc++ across both removes
+    # the second allocator. Distributions that ship libstdc++ are unaffected
+    # because that path is already dynamic.
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        include(CheckCXXSourceCompiles)
+        set(CMAKE_REQUIRED_FLAGS "-stdlib=libc++")
+        check_cxx_source_compiles("#include <string>\nint main(){std::string s(\"x\");return (int)s.size()-1;}"
+                                  REXGLUE_HAVE_SHARED_LIBCXX)
+        unset(CMAKE_REQUIRED_FLAGS)
+        if(REXGLUE_HAVE_SHARED_LIBCXX)
+            add_compile_options(-stdlib=libc++)
+            add_link_options(-stdlib=libc++ -lc++ -lc++abi)
+        endif()
+    endif()
+endif()
+
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/rex_pch.cmake)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/rex_version.cmake)

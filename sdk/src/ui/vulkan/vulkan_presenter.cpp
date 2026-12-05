@@ -37,7 +37,7 @@
 #if REX_PLATFORM_ANDROID
 #include <rex/ui/surface_android.h>
 #endif
-#if REX_PLATFORM_GNU_LINUX
+#if REX_PLATFORM_GNU_LINUX && !defined(REX_HOST_TOOLS_ONLY)
 #include <rex/ui/surface_gnulinux.h>
 #endif
 #if REX_PLATFORM_WIN32
@@ -744,7 +744,7 @@ Surface::TypeFlags VulkanPresenter::GetSurfaceTypesSupportedByInstance(
     type_flags |= Surface::kTypeFlag_AndroidNativeWindow;
   }
 #endif
-#if REX_PLATFORM_GNU_LINUX
+#if REX_PLATFORM_GNU_LINUX && !defined(REX_HOST_TOOLS_ONLY)
   if (instance_extensions.ext_KHR_wayland_surface) {
     type_flags |= Surface::kTypeFlag_WaylandSurface;
   }
@@ -1130,7 +1130,7 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
             instance, &surface_create_info, nullptr, &paint_context_.vulkan_surface);
       } break;
 #endif
-#if REX_PLATFORM_GNU_LINUX
+#if REX_PLATFORM_GNU_LINUX && !defined(REX_HOST_TOOLS_ONLY)
       case Surface::kTypeIndex_XcbWindow: {
         auto& xcb_window_surface = static_cast<const XcbWindowSurface&>(new_surface);
         VkXcbSurfaceCreateInfoKHR surface_create_info;

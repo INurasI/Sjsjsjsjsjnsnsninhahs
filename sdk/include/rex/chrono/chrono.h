@@ -116,9 +116,11 @@ using XSystemClock = detail::NtSystemClock<detail::Domain::Guest>;
 
 namespace std::chrono {
 
-#if defined(__APPLE__) || defined(__ANDROID__)
-// Apple and Android libc++ versions used by the supported SDKs do not expose
-// clock_time_conversion or clock_cast.
+#if defined(__APPLE__) || defined(__ANDROID__) || defined(_LIBCPP_VERSION)
+// libc++ does not expose clock_time_conversion or clock_cast in the versions
+// the supported SDKs use (Apple, Android) nor in the generic libc++ used by a
+// Zig-provided host toolchain. Without this the specializations below are
+// declared for a template that does not exist.
 template <class, class>
 struct clock_time_conversion {};
 

@@ -48,7 +48,12 @@ set(REXSYSTEM_SOURCES
     xex_module.cpp
 )
 
-if(REXGLUE_PLATFORM_SWITCH OR IOS)
+if(REXGLUE_HOST_TOOLS_ONLY)
+    # Codegen-only build: one executable, one copy of the standard library, one
+    # allocator. As a shared object rexruntime gave the tool two heaps (see the
+    # note in sdk/CMakeLists.txt) and it aborted while setting up the runtime.
+    add_library(rexruntime STATIC ${REXSYSTEM_SOURCES})
+elseif(REXGLUE_PLATFORM_SWITCH OR IOS)
     # A NRO is a single static executable: no shared libraries, no dlopen.
     # rexglue_switch_configure_target links it whole into the title.
     # PARCHE LOCAL - iOS: the same, one executable in the app bundle
