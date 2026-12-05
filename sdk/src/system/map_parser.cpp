@@ -10,6 +10,7 @@
  */
 
 #include <charconv>
+#include <expected>
 #include <fstream>
 #include <sstream>
 

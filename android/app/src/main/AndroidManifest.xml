@@ -74,5 +74,11 @@
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+        <!-- Share sheet access to files/logs (see LogFileProvider). Not exported. -->
+        <provider
+            android:name=".LogFileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

@@ -299,6 +299,9 @@ class ReXApp : public ui::WindowedApp, public ui::WindowListener, public ui::Win
   std::thread module_thread_;
   std::atomic<bool> shutting_down_{false};
   std::unique_ptr<ui::ImmediateDrawer> immediate_drawer_;
+  // Set when Runtime::Setup failed. Setup consumed config_, so the graphics system and
+  // the presenter the overlays point at are gone; OnDestroy must not call into them.
+  bool presenter_lost_ = false;
   std::unique_ptr<ui::ImGuiDrawer> imgui_drawer_;
 
   // Built-in overlays

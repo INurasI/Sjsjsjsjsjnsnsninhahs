@@ -12,6 +12,8 @@
 #include <rex/rex_app.h>
 
 #include <cstdlib>
+#include <memory>
+#include <vector>
 
 #include <rex/assert.h>
 #include <rex/cvar.h>
@@ -229,7 +231,9 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
     return false;
   }
-  if (!std::filesystem::is_directory(paths.game_data_root)) {
+  // game_data_root is either a folder of extracted files or a disc image file (XISO).
+  if (!std::filesystem::is_directory(paths.game_data_root) &&
+      !std::filesystem::is_regular_file(paths.game_data_root)) {
     auto msg = fmt::format("--game_data_root does not exist: {}", paths.game_data_root.string());
     REXLOG_ERROR("{}", msg);
     rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
@@ -259,6 +263,7 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
   auto status = runtime_->Setup(ppc_info_, std::move(config_));
   if (XFAILED(status)) {
     REXLOG_ERROR("Runtime setup failed: {:08X}", status);
+    presenter_lost_ = true;
     return false;
   }
 
@@ -303,7 +308,9 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     std::string host_tail{tail};
     std::replace(host_tail.begin(), host_tail.end(), '\\', '/');
     auto xex_host = paths.game_data_root / host_tail;
-    if (!std::filesystem::is_regular_file(xex_host)) {
+    // A disc image has no host-side files: the loader reports a missing xex itself.
+    if (std::filesystem::is_directory(paths.game_data_root) &&
+        !std::filesystem::is_regular_file(xex_host)) {
       auto msg = fmt::format("Entrypoint XEX not found: {}", xex_host.string());
       REXLOG_ERROR("{}", msg);
       rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
@@ -618,6 +625,23 @@ void ReXApp::OnRestored(ui::UIEvent& e) {
 void ReXApp::OnDestroy() {
   // Notify subclass before cleanup
   OnShutdown();
+
+  if (presenter_lost_) {
+    // The overlays and drawers were bound to a presenter that Runtime::Setup already
+    // destroyed. Tearing them down calls into it (use-after-free: "pthread_mutex_lock
+    // called on a destroyed mutex", SIGABRT at exit on a TECNO KL4). The process is ending,
+    // so they are kept alive on purpose instead of destroyed.
+    static std::vector<std::shared_ptr<void>> leaked;
+    leaked.push_back(std::shared_ptr<void>(imgui_drawer_.release()));
+    leaked.push_back(std::shared_ptr<void>(immediate_drawer_.release()));
+    leaked.push_back(std::shared_ptr<void>(debug_overlay_.release()));
+    leaked.push_back(std::shared_ptr<void>(console_overlay_.release()));
+    leaked.push_back(std::shared_ptr<void>(settings_overlay_.release()));
+    leaked.push_back(std::shared_ptr<void>(achievements_overlay_.release()));
+    leaked.push_back(achievement_notification_);
+    achievement_notification_.reset();
+    return;
+  }
 
   // Unregister overlay keybinds before destroying dialogs
   rex::ui::UnregisterBind("bind_debug_overlay");

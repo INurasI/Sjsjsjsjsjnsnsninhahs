@@ -44,7 +44,7 @@ std::unique_ptr<memory::MappedMemory> DiscImageEntry::OpenMapped(memory::MappedM
     return nullptr;
   }
 
-#if REX_PLATFORM_IOS
+#if REX_DISC_IMAGE_PREAD
   (void)offset;
   (void)length;
   return nullptr;  // not mapped on iOS: can_map() is false

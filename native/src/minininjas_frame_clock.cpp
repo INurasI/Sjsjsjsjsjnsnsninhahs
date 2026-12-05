@@ -9,8 +9,10 @@
 // the SDK built on its own, simply leave the symbol null and the hook call is
 // skipped. Only this port defines it, so only this port gets a frame counter.
 
+#include "minininjas_frame_pacing.h"
 #include "minininjas_gamepad.h"
 
 extern "C" void rex_guest_frame_presented_hook() {
   minininjas::gamepad::UpdateFrameClock();
+  minininjas::pacing::WaitForFrameSlot();
 }

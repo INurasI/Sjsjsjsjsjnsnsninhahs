@@ -2,13 +2,18 @@ package com.minininjas.android;
 
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +39,110 @@ final class GameData {
 
     private GameData() {}
 
+    // ── Disc image (ISO / XISO), read in place ─────────────────────────────
+    //
+    // A disc image is never copied: the runtime maps the file itself. The app keeps the
+    // picked document open through a ParcelFileDescriptor and hands the native side
+    // /proc/self/fd/N, which POSIX open()/mmap() accept for the lifetime of the process.
+
+    static final String PREFS = "minininjas";
+    static final String KEY_ISO_URI = "iso_uri";
+
+    /** Magic at sector 32 of the game partition (same as DiscImageDevice::Verify). */
+    private static final String XGD_MAGIC = "MICROSOFT*XBOX*MEDIA";
+    private static final long[] GAME_OFFSETS = {
+            0x00000000L, 0x0000FB20L, 0x00020600L, 0x02080000L, 0x0FD90000L, 0x18300000L,
+    };
+    private static final long SECTOR = 2048L;
+
+    /** Keeps the descriptor the native runtime reads through open for the whole process. */
+    private static ParcelFileDescriptor sIsoDescriptor;
+
+    static String isoUri(Context context) {
+        return prefs(context).getString(KEY_ISO_URI, null);
+    }
+
+    static void selectIso(Context context, Uri uri) {
+        prefs(context).edit().putString(KEY_ISO_URI, uri.toString()).apply();
+    }
+
+    static void clearIso(Context context) {
+        prefs(context).edit().remove(KEY_ISO_URI).apply();
+    }
+
+    static boolean isIsoSelected(Context context) {
+        return isoUri(context) != null;
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /**
+     * Checks that the picked document is an Xbox 360 disc image. Only the disc header is
+     * read; the image itself stays where the user picked it.
+     */
+    static CheckResult validateIso(Context context, Uri uri) {
+        try (ParcelFileDescriptor pfd = context.getContentResolver().openFileDescriptor(uri, "r")) {
+            if (pfd == null) {
+                return new CheckResult(Check.IO_ERROR, uri, "openFileDescriptor returned null");
+            }
+            // Not closed: closing the stream would close the descriptor.
+            FileChannel channel = new FileInputStream(pfd.getFileDescriptor()).getChannel();
+            long size = channel.size();
+            byte[] magic = new byte[XGD_MAGIC.length()];
+            for (long offset : GAME_OFFSETS) {
+                long at = offset + 32 * SECTOR;
+                if (at + magic.length > size) {
+                    continue;
+                }
+                ByteBuffer buffer = ByteBuffer.wrap(magic);
+                if (readFully(channel, buffer, at) && XGD_MAGIC.equals(new String(magic, "US-ASCII"))) {
+                    return new CheckResult(Check.OK, uri, "disc image");
+                }
+            }
+            return new CheckResult(Check.NOT_A_DISC_IMAGE, uri, null);
+        } catch (Exception e) {
+            return new CheckResult(Check.IO_ERROR, uri, e.toString());
+        }
+    }
+
+    private static boolean readFully(FileChannel channel, ByteBuffer buffer, long position)
+            throws IOException {
+        while (buffer.hasRemaining()) {
+            int n = channel.read(buffer, position + buffer.position());
+            if (n <= 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Opens the selected disc image and returns the path the native runtime should mount.
+     * Returns null when no image is selected or it cannot be opened.
+     */
+    static String openIsoForNative(Context context) {
+        String uriString = isoUri(context);
+        if (uriString == null) {
+            return null;
+        }
+        try {
+            ParcelFileDescriptor pfd = context.getContentResolver()
+                    .openFileDescriptor(Uri.parse(uriString), "r");
+            if (pfd == null) {
+                return null;
+            }
+            if (sIsoDescriptor != null) {
+                sIsoDescriptor.close();
+            }
+            sIsoDescriptor = pfd;
+            return "/proc/self/fd/" + pfd.getFd();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     static File gameRoot(Context context) {
         return new File(context.getFilesDir(), GAME_DIR);
     }
@@ -52,6 +161,7 @@ final class GameData {
         NO_EXECUTABLE,
         WRONG_SIZE,
         WRONG_HASH,
+        NOT_A_DISC_IMAGE,
         IO_ERROR
     }
 

@@ -26,7 +26,12 @@
 #include <rex/logging.h>
 
 #include "minininjas_app.h"
+#include "minininjas_crash_log.h"
 #include "minininjas_gamepad.h"
+
+REXCVAR_DEFINE_INT32(minininjas_fps_limit, 30, "MiniNinjas",
+                     "Guest frame-rate target: 30, 60, or 0 for uncapped (restart required)")
+    .range(0, 240);
 
 #ifdef MINININJAS_FULL_BUILD
 REXCVAR_DEFINE_BOOL(minininjas_native_ramp, false, "MiniNinjas",
@@ -89,6 +94,12 @@ JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setGameRoot(
                                                                               jclass,
                                                                               jstring path) {
   minininjas::android::SetGameRoot(minininjas::android::FromJavaString(env, path));
+}
+
+// Called from Java before the SDK installs its own handlers (see AppLog.start).
+JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_installCrashLog(
+    JNIEnv* env, jclass, jstring dir) {
+  minininjas::android::InstallNativeCrashLog(minininjas::android::FromJavaString(env, dir));
 }
 
 JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setAppFolder(JNIEnv* env,
