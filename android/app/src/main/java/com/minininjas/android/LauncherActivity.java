@@ -41,6 +41,7 @@ public class LauncherActivity extends Activity {
     private ProgressBar progress;
     private Button selectButton;
     private Button playButton;
+    private TextView hint;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -98,7 +99,7 @@ public class LauncherActivity extends Activity {
         playButton = button(R.string.play, v -> startGame());
         root.addView(playButton, buttonParams());
 
-        TextView hint = new TextView(this);
+        hint = new TextView(this);
         hint.setText(R.string.controller_hint);
         hint.setTextColor(0xFF808080);
         hint.setTextSize(13);
@@ -125,6 +126,16 @@ public class LauncherActivity extends Activity {
         return lp;
     }
 
+    /**
+     * Renders the launcher for one of three states.
+     *
+     * <p>Both buttons used to be disabled whenever the build was a smoke build,
+     * which is correct but reads as a broken screen: two grey buttons and a
+     * sentence, with nothing saying what to do. A disabled control is a dead
+     * end. In a smoke build the buttons are now hidden and replaced by an
+     * explanation, so the screen states what this APK is instead of inviting a
+     * tap that cannot work.
+     */
     private void refreshState() {
         boolean full = false;
         if (MiniNinjasNative.isLoaded()) {
@@ -136,16 +147,28 @@ public class LauncherActivity extends Activity {
         }
 
         boolean imported = GameData.isImported(this);
+
         if (!full) {
+            // Smoke build: there is no game code to start and nothing an
+            // imported tree could feed. Say so plainly and offer no controls.
             status.setText(R.string.smoke_build);
-        } else if (imported) {
+            playButton.setVisibility(View.GONE);
+            selectButton.setVisibility(View.GONE);
+            hint.setText(R.string.select_disabled_in_smoke);
+            return;
+        }
+
+        playButton.setVisibility(View.VISIBLE);
+        selectButton.setVisibility(View.VISIBLE);
+        hint.setText(R.string.controller_hint);
+        if (imported) {
             status.setText(getString(R.string.game_data_ready,
                     GameData.gameRoot(this).getAbsolutePath()));
         } else {
             status.setText(R.string.game_data_missing);
         }
-        playButton.setEnabled(full && imported);
-        selectButton.setEnabled(full);
+        playButton.setEnabled(imported);
+        selectButton.setEnabled(true);
     }
 
     private void pickGameFolder() {

@@ -1,5 +1,6 @@
 package com.minininjas.android;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -46,6 +47,22 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Refuse to start without game data.
+        //
+        // This activity is not a launcher entry point any more, but it can
+        // still be reached - an old launcher icon left on the home screen by a
+        // previous install, `adb shell am start`, or a stale singleTask entry.
+        // Starting SDL here with no imported data made the native side fail
+        // during startup, which Android surfaces as "App not installed" even
+        // though the package is fine. Sending the user to the launcher instead
+        // turns an unexplained crash into an instruction.
+        if (!GameData.isImported(this)) {
+            Log.w(TAG, "game data missing, opening the launcher instead");
+            startActivity(new Intent(this, LauncherActivity.class));
+            finish();
+            return;
+        }
+
         // Load our library early: the setters below are native calls. Loading
         // it here rather than letting SDL do it later also means the app folder
         // is known before the SDK's first filesystem access.
