@@ -1,0 +1,35 @@
+# Host tests for the port's platform-independent logic.
+#
+# These run on the build machine, not on a phone: the settings model and the
+# frame limiter are pure logic, and a mistake in either shows up as a game
+# that starts with the wrong options or a frame rate that drifts. Checking
+# them here costs a second and needs neither the NDK nor a device.
+#
+# The rest of the port is Android-only and is built by native/CMakeLists.txt.
+# The two modules tested here deliberately do not include the SDK, which is
+# what lets them be built for the host.
+
+cmake_minimum_required(VERSION 3.20)
+project(minininjas_host_tests LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+add_executable(test_settings
+    test_settings.cpp
+    ../src/minininjas_settings.cpp)
+target_include_directories(test_settings PRIVATE ../src)
+
+add_executable(test_frame_limiter
+    test_frame_limiter.cpp
+    ../src/minininjas_frame_limiter.cpp)
+target_include_directories(test_frame_limiter PRIVATE ../src)
+
+enable_testing()
+add_test(NAME settings COMMAND test_settings)
+add_test(NAME frame_limiter COMMAND test_frame_limiter)

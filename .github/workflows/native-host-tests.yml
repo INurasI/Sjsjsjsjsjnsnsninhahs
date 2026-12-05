@@ -1,0 +1,53 @@
+name: Native host tests (fast)
+
+# Checks the port's platform-independent logic on the build machine: the
+# settings model and the frame limiter.
+#
+# Neither the NDK, nor the Android SDK, nor the game data, nor a device is
+# needed for these, so the loop is short: a mistake in the settings or in the
+# frame pacing is found in a minute instead of after a twenty-minute APK
+# build. The APK itself comes from android-project-apk.yml.
+
+on:
+  push:
+    branches: [arena/099eaca3-sjsjsjsjsjnsnsninhahs]
+    paths:
+      - 'native/**'
+      - 'scripts/run_host_tests.sh'
+      - '.github/workflows/native-host-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-host-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    name: Settings and frame limiter
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install CMake and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+          cmake --version
+          ninja --version
+
+      - name: Build and run the host tests
+        run: scripts/run_host_tests.sh
+
+      - name: Report the result
+        if: always()
+        run: |
+          {
+            echo "### Native host tests"
+            echo ""
+            echo 'The settings model and the frame limiter are checked on the host.'
+            echo 'They need neither the NDK nor a device.'
+          } >> "$GITHUB_STEP_SUMMARY"
