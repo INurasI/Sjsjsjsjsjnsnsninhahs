@@ -161,27 +161,30 @@ final class TouchControlsView extends View {
         mCy = h / 2f;
 
         // Sticks sit in the lower half, the way a controller falls under the
-        // thumbs. The right stick is pulled in far enough that the face buttons
-        // fit above it on the same side.
-        final float stickInsetX = mStickRadius * 1.45f;
-        final float stickY = h - mStickRadius * 1.55f;
+        // thumbs. Inset from the edge so neither the stick nor a thumb resting
+        // on it hangs off the glass; the right stick is pulled in far enough for
+        // the face buttons to fit above it on the same side.
+        final float edge = mStickRadius * 1.15f;
+        final float stickY = h - mStickRadius * 1.7f;
 
-        mLeftStickBase.set(mCx - stickInsetX - mStickRadius, stickY - mStickRadius,
-                mCx - stickInsetX + mStickRadius, stickY + mStickRadius);
-        mRightStickBase.set(mCx + stickInsetX - mStickRadius, stickY - mStickRadius,
-                mCx + stickInsetX + mStickRadius, stickY + mStickRadius);
+        mLeftStickBase.set(edge, stickY - mStickRadius,
+                edge + mStickRadius * 2f, stickY + mStickRadius);
+        mRightStickBase.set(w - edge - mStickRadius * 2f, stickY - mStickRadius,
+                w - edge, stickY + mStickRadius);
 
-        // D-pad: a cross under the left thumb, above the left stick's column so
-        // both are reachable without moving the hand.
-        final float dpadX = mCx - mStickRadius * 3.2f;
-        final float dpadY = h - mDpadRadius * 1.35f;
+        // D-pad: a cross under the left thumb, to the right of the left stick and
+        // clear of it, so the two never overlap however narrow the screen is.
+        final float dpadX = mLeftStickBase.right + mDpadRadius * 1.25f;
+        final float dpadY = stickY;
         mDpad.set(dpadX - mDpadRadius, dpadY - mDpadRadius,
                 dpadX + mDpadRadius, dpadY + mDpadRadius);
 
-        // Face buttons: a diamond, mirrored, above and right of the right stick.
-        final float faceX = w - mButtonRadius * 1.5f;
-        final float faceY = h - mButtonRadius * 1.5f - mStickRadius * 2.1f;
+        // Face buttons: a diamond above the right stick. The centre has to be a
+        // full button plus gap from the edge, or the rightmost button (B) leaves
+        // the screen -- which it did before this was checked.
         final float gap = mButtonRadius * 1.28f;
+        final float faceX = w - gap - mButtonRadius * 1.1f;
+        final float faceY = mRightStickBase.top - gap - mButtonRadius * 1.1f;
         mFaceButtons[0].set(faceX - mButtonRadius, faceY + gap - mButtonRadius,
                 faceX + mButtonRadius, faceY + gap + mButtonRadius);   // A, bottom
         mFaceButtons[1].set(faceX + gap - mButtonRadius, faceY - mButtonRadius,
