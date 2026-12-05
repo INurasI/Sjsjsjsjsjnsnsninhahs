@@ -259,6 +259,8 @@ jobs:
         with:
           name: build-logs
           path: |
+            build.log
+            javac.log
             build/android-arm64-*/**/*.log
             apk-contents.txt
           if-no-files-found: ignore
