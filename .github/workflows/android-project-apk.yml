@@ -192,8 +192,19 @@ jobs:
       - name: Run codegen
         if: steps.codegen-cache.outputs.cache-hit != 'true'
         run: |
-          set -euo pipefail
-          scripts/generate.sh
+          set +e
+          scripts/generate.sh > codegen.log 2>&1
+          status=$?
+          set -e
+          tail -n 60 codegen.log
+          if [ "$status" -ne 0 ]; then
+            # The log blob host is not reachable from every client; annotations
+            # come back with the run itself.
+            grep -E "error|Error|ERROR|fatal|FAILED|die|missing" codegen.log | head -n 12 | cut -c1-300 \
+              | while IFS= read -r line; do echo "::error title=codegen::$line"; done
+            tail -n 6 codegen.log | cut -c1-300 | while IFS= read -r line; do echo "::error title=codegen-end::$line"; done
+            exit 1
+          fi
 
       - name: Verify the generated tree
         run: |
