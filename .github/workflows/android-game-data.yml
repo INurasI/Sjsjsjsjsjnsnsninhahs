@@ -75,31 +75,49 @@ jobs:
           echo '--- the disc image ---'
           find game/extracted -iname '*.iso' -type f -exec ls -l {} \;
 
-      - name: Read the disc image
+      - name: Read what the archive holds
         run: |
           set -uo pipefail
-          iso=$(find game/extracted -iname '*.iso' -type f | head -n 1)
-          if [ -z "$iso" ]; then
-            echo "::error title=disc::no disc image inside the archive"
-            exit 1
-          fi
-          ls -l "$iso"
-          status=0
-          python3 scripts/inspect_xdvdfs.py "$iso" --hash default.xex --max-size 7712768 \
-            | tee disc-listing.txt || status=$?
           {
-            echo '## the disc image'
+            echo '## the game archive'
             echo '```'
-            cat disc-listing.txt
+            echo "archive size: $(stat -c %s 'game/Данные.7z.001') + $(stat -c %s 'game/Данные.7z.002') bytes"
+            echo
+            echo '### the unpacked tree'
             echo '```'
-          } > /tmp/disc-comment.md
+            find game/extracted -maxdepth 4 -printf '%y %10s %p\n' | head -n 120
+            echo '```'
+          } > game-report.txt
+
+          iso=$(find game/extracted -iname '*.iso' -type f | head -n 1)
+          if [ -n "$iso" ]; then
+            echo "### the disc image: $iso" >> game-report.txt
+            echo '```' >> game-report.txt
+            status=0
+            python3 scripts/inspect_xdvdfs.py "$iso" --hash default.xex --max-size 7712768 \
+              >> game-report.txt 2>&1 || status=$?
+            echo '```' >> game-report.txt
+            if [ "$status" -ne 0 ]; then
+              echo "::warning title=disc::the executable inside the image is not the expected revision"
+            fi
+          else
+            echo '### no disc image inside the archive' >> game-report.txt
+            xex=$(find game/extracted -iname 'default.xex' -type f | head -n 1)
+            if [ -n "$xex" ]; then
+              echo "the executable: $xex" >> game-report.txt
+              stat -c '%s bytes' "$xex" >> game-report.txt
+              sha256sum "$xex" >> game-report.txt
+            else
+              echo 'no default.xex either' >> game-report.txt
+            fi
+          fi
+
+          cat game-report.txt
           # The comment comes back through the API, the log does not.
+          { echo '```'; cat game-report.txt; echo '```'; } > /tmp/disc-comment.md
           GH_TOKEN="${{ github.token }}" gh api -X POST \
             "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
             -F body=@/tmp/disc-comment.md >/dev/null || echo "comment post failed"
-          if [ "$status" -ne 0 ]; then
-            echo "::warning title=disc::the executable inside the image is not the expected revision"
-          fi
 
       - name: Remove the game data
         if: always()
