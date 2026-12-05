@@ -56,7 +56,7 @@ public class GameActivity extends SDLActivity {
         // during startup, which Android surfaces as "App not installed" even
         // though the package is fine. Sending the user to the launcher instead
         // turns an unexplained crash into an instruction.
-        if (!GameData.isImported(this)) {
+        if (!GameData.isImported(this) && !GameData.isIsoSelected(this)) {
             Log.w(TAG, "game data missing, opening the launcher instead");
             startActivity(new Intent(this, LauncherActivity.class));
             finish();
@@ -73,6 +73,10 @@ public class GameActivity extends SDLActivity {
             MiniNinjasNative.setAppFolder(files.getAbsolutePath());
 
             String root = sGameRoot;
+            if (root == null && GameData.isIsoSelected(this)) {
+                // Started without the launcher after a process restart: reopen the disc image.
+                root = GameData.openIsoForNative(this);
+            }
             if (root == null) {
                 // Started without the launcher (`adb shell am start`): fall back
                 // to the folder the launcher imports into.

@@ -31,6 +31,7 @@ public class LauncherActivity extends Activity {
 
     private static final String TAG = "MiniNinjas";
     private static final int REQUEST_TREE = 0x4E4A;  // "MNJ"
+    private static final int REQUEST_ISO = 0x4E4B;
     private static final String PREFS = "minininjas";
     private static final String KEY_BUILD_MODE_LOGGED = "build_mode_logged";
 
@@ -40,6 +41,7 @@ public class LauncherActivity extends Activity {
     private TextView status;
     private ProgressBar progress;
     private Button selectButton;
+    private Button selectIsoButton;
     private Button playButton;
     private TextView hint;
 
@@ -96,6 +98,9 @@ public class LauncherActivity extends Activity {
         selectButton = button(R.string.select_game_data, v -> pickGameFolder());
         root.addView(selectButton, buttonParams());
 
+        selectIsoButton = button(R.string.select_game_iso, v -> pickGameIso());
+        root.addView(selectIsoButton, buttonParams());
+
         playButton = button(R.string.play, v -> startGame());
         root.addView(playButton, buttonParams());
 
@@ -147,6 +152,7 @@ public class LauncherActivity extends Activity {
         }
 
         boolean imported = GameData.isImported(this);
+        boolean iso = GameData.isIsoSelected(this);
 
         if (!full) {
             // Smoke build: there is no game code to start and nothing an
@@ -154,20 +160,25 @@ public class LauncherActivity extends Activity {
             status.setText(R.string.smoke_build);
             playButton.setVisibility(View.GONE);
             selectButton.setVisibility(View.GONE);
+            selectIsoButton.setVisibility(View.GONE);
             hint.setText(R.string.select_disabled_in_smoke);
             return;
         }
 
         playButton.setVisibility(View.VISIBLE);
         selectButton.setVisibility(View.VISIBLE);
+        selectIsoButton.setVisibility(View.VISIBLE);
         hint.setText(R.string.controller_hint);
-        if (imported) {
+        if (iso) {
+            // The image is read where it is; only its header was checked.
+            status.setText(R.string.game_iso_ready);
+        } else if (imported) {
             status.setText(getString(R.string.game_data_ready,
                     GameData.gameRoot(this).getAbsolutePath()));
         } else {
             status.setText(R.string.game_data_missing);
         }
-        playButton.setEnabled(imported);
+        playButton.setEnabled(imported || iso);
         selectButton.setEnabled(true);
     }
 
@@ -178,33 +189,68 @@ public class LauncherActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_TREE);
         } catch (Exception e) {
-            // Some OEM file pickers do not implement OPEN_DOCUMENT_TREE; fall
-            // back to the system picker's own UI so the user can still browse.
-            Log.w(TAG, "OPEN_DOCUMENT_TREE unavailable, using OPEN_DOCUMENT", e);
-            Intent fallback = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            fallback.addCategory(Intent.CATEGORY_OPENABLE);
-            fallback.setType("*/*");
-            startActivityForResult(fallback, REQUEST_TREE);
+            // The folder picker is the only way to choose a folder. Do not fall back to a
+            // file picker here: a file returned as a tree is not a folder and cannot be read.
+            Log.w(TAG, "OPEN_DOCUMENT_TREE unavailable", e);
+            status.setText(R.string.tree_picker_unavailable);
+        }
+    }
+
+    /** Picks a disc image (ISO). It is not copied: the runtime reads it from this document. */
+    private void pickGameIso() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, REQUEST_ISO);
+        } catch (Exception e) {
+            Log.w(TAG, "OPEN_DOCUMENT unavailable", e);
+            status.setText(R.string.file_picker_unavailable);
         }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_TREE || resultCode != RESULT_OK || data == null) {
+        if ((requestCode != REQUEST_TREE && requestCode != REQUEST_ISO)
+                || resultCode != RESULT_OK || data == null) {
             return;
         }
-        Uri tree = data.getData();
-        if (tree == null) {
+        Uri uri = data.getData();
+        if (uri == null) {
             return;
         }
         try {
-            getContentResolver().takePersistableUriPermission(tree,
+            getContentResolver().takePersistableUriPermission(uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch (SecurityException e) {
             Log.w(TAG, "persistable permission refused", e);
         }
-        verifyAndImport(tree);
+        if (requestCode == REQUEST_ISO) {
+            verifyIso(uri);
+        } else {
+            verifyAndImport(uri);
+        }
+    }
+
+    private void verifyIso(Uri uri) {
+        progress.setVisibility(View.GONE);
+        status.setText(R.string.checking_iso);
+        worker.execute(() -> {
+            GameData.CheckResult check = GameData.validateIso(this, uri);
+            main.post(() -> {
+                if (check.check == GameData.Check.OK) {
+                    GameData.selectIso(this, uri);
+                    status.setText(R.string.game_iso_ready);
+                    refreshState();
+                } else {
+                    status.setText(messageFor(check));
+                    refreshState();
+                }
+            });
+        });
     }
 
     private void verifyAndImport(Uri tree) {
@@ -233,6 +279,8 @@ public class LauncherActivity extends Activity {
                 progress.setProgress(percent);
                 status.setText(getString(R.string.importing, percent));
             }));
+            // A copied folder replaces an earlier disc image selection.
+            GameData.clearIso(this);
             main.post(() -> {
                 progress.setVisibility(View.GONE);
                 status.setText(R.string.import_done);
@@ -252,6 +300,8 @@ public class LauncherActivity extends Activity {
         switch (check.check) {
             case NO_EXECUTABLE:
                 return getString(R.string.xex_not_found);
+            case NOT_A_DISC_IMAGE:
+                return getString(R.string.iso_not_a_disc);
             case WRONG_SIZE:
             case WRONG_HASH:
                 return getString(R.string.xex_wrong_revision);
@@ -262,7 +312,18 @@ public class LauncherActivity extends Activity {
     }
 
     private void startGame() {
-        GameActivity.configure(GameData.gameRoot(this).getAbsolutePath());
+        String root;
+        if (GameData.isIsoSelected(this)) {
+            root = GameData.openIsoForNative(this);
+            if (root == null) {
+                status.setText(R.string.iso_unavailable);
+                refreshState();
+                return;
+            }
+        } else {
+            root = GameData.gameRoot(this).getAbsolutePath();
+        }
+        GameActivity.configure(root);
         startActivity(new Intent(this, GameActivity.class));
     }
 
