@@ -1,0 +1,96 @@
+# mosg.md — жұмыс жадысы (Mini Ninjas → нативті Android порт)
+
+> Бұл файлды әр жұмыс қадамынан кейін жаңартамыз. Толық техникалық тарих —
+> `PROJECT_MEMORY.md` және `docs/JOURNAL.md`. Осы файл — қысқа, нақты күй.
+
+Соңғы жаңарту: **2026-12-05**, ветка `arena/63b3d552-sjsjsjsjsjnsnsninhahs`
+(негіз: `fb0b116`).
+
+---
+
+## 1. Тапсырма (пайдаланушы талаптары)
+
+1. Xbox 360 Mini Ninjas файлдары — Google Drive `Fpl.zip` (21 322 089 байт).
+   1 ГБ-тан үлкен папкалар (`movies/`, `scenes/Locations/`) жүктелмеген, сондықтан
+   олар жоқ — бұл қалыпты.
+2. Рекомпиляция негізі — `infriker/mini-ninjas-nx` (Switch порты, ReXGlue).
+   Андроид үшін нативті порт жасау (эмулятор емес).
+3. Графика: **Vulkan** және **OpenGL** таңдауы; экран масштабы **100% / 85% / 75%**
+   (FPS көтеруге). Adreno, Mali, Helio (MediaTek) бойынша жұмыс істеуі керек.
+4. Фпс жақсарту идеялары — басқа порттардан **дәлелденген** тәсілдер (өз ойдан
+   шығармау).
+5. Жадыны осы файлда жүргізу (`mosg.md`).
+6. Процестер — GitHub Actions workflow YAML арқылы.
+7. Бірінші APK-ның өзі сапалы және жоғары FPS-ті болуы керек. Болжам жоқ.
+8. Репозиторий мүсіндері (мусор, қисық файлдар) — өшіруге/елемеуге болады.
+
+## 2. Қазіргі нақты күй (тексерілген)
+
+| Тексеру | Нәтиже |
+|---|---|
+| Drive `Fpl.zip` | Бар, 21.3 МБ, `application/zip`. Ішінде `default.xex` (SHA-256 сәйкес, бұрын тексерілген) |
+| Репозиторийде игра деректері | Жоқ (`game/`, `generated/` — `.gitignore`-да) |
+| Smoke APK (CI) | ✅ Жиналады, `libmain.so`, `librexruntime.so`, `librexgpu-xenos.so`, `libSDL3.so` бар |
+| Толық APK (`android-full.yml`) | ⚪ Ешқашан іске қосылмаған (xex URL керек) |
+| Құрылғыда запуск | ⚪ Тексерілмеген. Мен құрылғыға қол жеткізе алмаймын |
+| Android NDK / SDK локалды | ❌ Песочницада жоқ (dl.google.com рұқсат етілмеген). Құру тек CI-да |
+| GPU backend | Тек **Vulkan** (`sdk/src/graphics/vulkan`). **OpenGL guest renderer жоқ** |
+| Guest render өлшемі | 1280×720 бекітілген. SDK тек *жоғарылату* (`draw_resolution_scale` 1..7) береді, *азайту* жоқ |
+| Presenter | `present_effect`: bilinear/cas/fsr (FidelityFX SDK қолжетімді болса) |
+| Android драйвер | `android_gpu_driver_dir` / `android_gpu_driver_name` (adrenotools/Turnip) — SDK-да бар |
+
+## 3. Дәлелденген FPS тәсілдері (сілтемелермен)
+
+| Порт | Не істеген | Дерек |
+|---|---|---|
+| **Lazaer-YZY/ds2-sotfs-recomp** (ReXGlue, Android) | Рендер ажыратымдылығы пресеттері: 360p/432p/540p/720p/1080p + **AMD FSR 1** апскейл; 30/40/60 FPS. Mali G615: 432p-де 30 FPS; Mali G57/G68 және Helio G85 — жеткіліксіз | https://github.com/Lazaer-YZY/ds2-sotfs-recomp |
+| **deivid22srk/naughtybear-restuff-android** (ReXGlue, Android) | Turnip драйверін **libadrenotools** арқылы жүктеу (Adreno үшін); 60 FPS — PresentationInterval 30→60 патчі | https://github.com/deivid22srk/naughtybear-restuff-android |
+| **codepdbh/nfsmw-android** (ReXGlue, Android) | Turnip-ті алдын ала жүктеу; `libvulkan.so` атын `libvkshim.so`-ға ауыстыру (dlopen soname дедупликациясын айналып өту). Mali үшін 4-дескрипторлы жол. Experimental OpenGL ES 3.2 жолы | https://github.com/codepdbh/nfsmw-android/issues/323 , https://github.com/codepdbh/nfsmw-android |
+| **Naruto: The Broken Bond Android** (ReXGlue) | Presets: Performance 540p (көлеңкесіз, қысқа draw distance), Balanced 720p, Quality 1080p. Mali/PowerVR қолдамайды | https://github.com/1nsec/Naruto-The-Broken-Bond-Android-Port/releases/tag/v2.5-android-beta.42 |
+| **vladector/Dantes-inferno-Android** (ReXGlue, Android) | 60 Hz режимін бекіту + ALLM; Mesa дисктегі shader cache; асинхронды pipeline компиляциясы; guest FPS overlay | https://github.com/vladector/Dantes-inferno-Android |
+| **Xendroid+** (Xenia Android, арнайы) | Frame limit 30/60/unlimited; FSR/SGSR; Turnip Gen8 драйвері Adreno 8xx үшін | https://overclockedhq.com/guides/xendroid-plus-setup-android |
+
+**Қорытынды (дәлел бойынша):**
+- Төмен деңгейлі Mali/Helio-да **720p-ті 60 FPS** ешқандай порт көрсетпеді.
+  Дәлелденген тәсіл — **рендер ажыратымдылығын төмендету + FSR апскейл** және **30 FPS** мақсаты.
+- Adreno-да **Turnip (adrenotools)** — ең жылдам жол, бірақ тек Adreno үшін.
+- OpenGL — ReXGlue-де guest рендерері үшін жоқ. nfsmw-android-та ол *өз* engine-ында
+  бөлек шейдер кітапханасымен жасалған; бізде мұндай кітапхана жоқ.
+
+## 4. Ашық шешімдер (пайдаланушыдан күту)
+
+1. **OpenGL.** SDK-да guest рендерінің OpenGL ES жолы жоқ. Оны жасау — жаңа backend
+   (Xenos → GLSL), бірнеше апта жұмыс және құрылғыда тексеру қажет. Ұсыныс: бірінші APK —
+   Vulkan (барлық GPU-да жұмыс істейді, Mali/Adreno/Helio), OpenGL — кейінгі кезең.
+2. **Экран масштабы 100/85/75%.** Қазіргі SDK-да гостің рендер өлшемін азайту жоқ.
+   Таңдау: (а) ds2 үлгісімен рендер пресеттері 720/540/432 + FSR апскейл (ұсынылады,
+   дәлелденген); (б) тек презентер масштабы (swapchain өлшемі) — GPU жүктемесі
+   азаймайды, фпс өспейді.
+3. **Мақсатты FPS.** 30 (Mali/Helio-ға реалистік) немесе 60 (тек Adreno 7xx+).
+4. **Игра файлдарын CI-ға беру.** `android-full.yml` тек `default.xex`-тің тікелей
+   сілтемесін қабылдайды. Drive-дағы `Fpl.zip` — zip, ал CI-да Drive сілтемесі
+   жұмыс істейді ме, бұрын бөлек ветка (`arena/0e92ca3a-…`) тексерген. Құрылғыға
+   файлдарды лаунчер арқылы SAF-пен импорттау қалпында қалады.
+
+## 5. Келесі қадамдар (келісілген соң)
+
+- [ ] Презентер/рендер масштабын SDK-ға енгізу (cvar + Android лаунчерде 3 пресет)
+- [ ] Turnip (adrenotools) драйвер таңдауын Settings-ке қосу (Adreno)
+- [ ] 30/60 FPS кап, vsync баптауы
+- [ ] Drive-дан `default.xex` алу жолын бекіту → `android-full.yml` іске қосу
+- [ ] CI-да APK-ны жинап, артефакт тексеру (`aapt dump badging`, `.so` тізімі)
+- [ ] Құрылғыда FPS өлшеу (overlay) — пайдаланушы растайды
+
+## 6. Жадыда сақтау ережесі
+
+- Әр жұмыс қадамынан кейін осы файлды жаңартамыз: тапсырма, тексерілген күй,
+  шешімдер, келесі қадам.
+- Болжам (мысалы «жақсы FPS болады») жазылмайды — тек өлшенген немесе
+  сілтемемен дәлелденген нәрсе.
+- Игра деректері (xex, zip, scenes) репозиторийге **кірмейді**.
+
+## 7. Өзгерістер журналы
+
+- **2026-12-05** — mosg.md құрылды. Drive `Fpl.zip` тексерілді. FPS тәсілдері
+  сараланды (6 порт). Vulkan-only және render-scale шектеулері анықталды.
+  Ашық шешімдер пайдаланушыға ұсынылды.
