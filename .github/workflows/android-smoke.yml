@@ -89,7 +89,8 @@ jobs:
           # R is produced by AGP from res/ during assemble, so a bare javac run
           # has none. Generating the same shape here (one public static final
           # int per resource) is enough to type-check the sources that use it.
-          R_GEN=/tmp/javac-check/gen/com/minininjas/android
+          R_SRC=/tmp/javac-gen
+          R_GEN="$R_SRC/com/minininjas/android"
           mkdir -p "$R_GEN"
           {
             echo 'package com.minininjas.android;'
@@ -113,7 +114,7 @@ jobs:
           # was named explicitly, so every SDL source has to be listed too.
           javac -proc:none -d /tmp/javac-check \
                 -classpath "$PLATFORM_JAR" \
-                -sourcepath "android/app/src/main/java:$SDL_JAVA" \
+                -sourcepath "android/app/src/main/java:$SDL_JAVA:$R_SRC" \
                 android/app/src/main/java/com/minininjas/android/*.java \
                 "$SDL_JAVA"/org/libsdl/app/*.java > javac.log 2>&1
           javac_status=$?
