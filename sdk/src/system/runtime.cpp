@@ -11,6 +11,7 @@
 
 #include <rex/chrono/clock.h>
 #include <rex/cvar.h>
+#include <rex/filesystem/devices/disc_image_device.h>
 #include <rex/filesystem/devices/host_path_device.h>
 #include <rex/filesystem/devices/null_device.h>
 #include <rex/filesystem/vfs.h>
@@ -317,17 +318,36 @@ bool Runtime::SetupVfs() {
 
   // Mount game_data_root as \Device\Harddisk0\Partition1
   auto mount_path = "\\Device\\Harddisk0\\Partition1";
-  auto device = std::make_unique<rex::filesystem::HostPathDevice>(
-      mount_path, abs_game_root, !REXCVAR_GET(allow_game_relative_writes));
-  if (!device->Initialize()) {
-    REXSYS_ERROR("Runtime::SetupVfs: Failed to initialize host path device");
-    return false;
+  if (std::filesystem::is_regular_file(abs_game_root)) {
+    // The game root is a disc image (an Xbox 360 XDVDFS/GDFX .iso) rather
+    // than an unpacked folder. The image is mounted in place: the guest
+    // sees the same paths (game:\default.xex, d:\scenes\...), but the files
+    // are read straight out of the image instead of a copied tree.
+    auto image_device =
+        std::make_unique<rex::filesystem::DiscImageDevice>(mount_path, abs_game_root);
+    if (!image_device->Initialize()) {
+      REXSYS_ERROR("Runtime::SetupVfs: Failed to initialize the disc image device ({})",
+                   abs_game_root.string());
+      return false;
+    }
+    if (!file_system_->RegisterDevice(std::move(image_device))) {
+      REXSYS_ERROR("Runtime::SetupVfs: Failed to register the disc image device");
+      return false;
+    }
+    REXSYS_DEBUG("  Mounted the disc image {} at {}", abs_game_root.string(), mount_path);
+  } else {
+    auto device = std::make_unique<rex::filesystem::HostPathDevice>(
+        mount_path, abs_game_root, !REXCVAR_GET(allow_game_relative_writes));
+    if (!device->Initialize()) {
+      REXSYS_ERROR("Runtime::SetupVfs: Failed to initialize host path device");
+      return false;
+    }
+    if (!file_system_->RegisterDevice(std::move(device))) {
+      REXSYS_ERROR("Runtime::SetupVfs: Failed to register host path device");
+      return false;
+    }
+    REXSYS_DEBUG("  Mounted {} at {}", abs_game_root.string(), mount_path);
   }
-  if (!file_system_->RegisterDevice(std::move(device))) {
-    REXSYS_ERROR("Runtime::SetupVfs: Failed to register host path device");
-    return false;
-  }
-  REXSYS_DEBUG("  Mounted {} at {}", abs_game_root.string(), mount_path);
 
   // Register symbolic links for game: and D:
   file_system_->RegisterSymbolicLink("game:", mount_path);

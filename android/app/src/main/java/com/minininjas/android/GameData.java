@@ -7,11 +7,13 @@ import android.net.Uri;
 import android.provider.DocumentsContract;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Locating, validating and importing the user's own Xbox 360 disc.
@@ -32,14 +34,46 @@ final class GameData {
     /** Where the runtime expects the game: <files>/game/default.xex, scenes/, movies/ ... */
     static final String GAME_DIR = "game";
 
+    /**
+     * The disc image inside the app's own files directory.
+     *
+     * <p>An Xbox 360 disc image is an XDVDFS/GDFX volume: the runtime can
+     * mount it in place and read the game straight out of it, so the user
+     * does not have to unpack a multi-gigabyte tree. The launcher copies the
+     * image the user picked into {@code <files>/} under this name.
+     */
+    static final String ISO_NAME = "disc.iso";
+
     private GameData() {}
 
-    static File gameRoot(Context context) {
+    /** The folder the unpacked game tree is imported into. */
+    static File gameDir(Context context) {
         return new File(context.getFilesDir(), GAME_DIR);
     }
 
+    /**
+     * What the runtime should read: the disc image if there is one, the
+     * unpacked tree otherwise.
+     */
+    static File gameRoot(Context context) {
+        File image = discImage(context);
+        if (image.isFile() && image.length() > 0) {
+            return image;
+        }
+        return gameDir(context);
+    }
+
+    /** The disc image inside the app's own files directory, if the user put one there. */
+    static File discImage(Context context) {
+        return new File(context.getFilesDir(), ISO_NAME);
+    }
+
     static boolean isImported(Context context) {
-        File xex = new File(gameRoot(context), XEX_NAME);
+        File image = discImage(context);
+        if (image.isFile() && image.length() > 0) {
+            return true;
+        }
+        File xex = new File(gameDir(context), XEX_NAME);
         return xex.isFile() && xex.length() == XEX_SIZE;
     }
 
@@ -49,6 +83,7 @@ final class GameData {
      */
     enum Check {
         OK,
+        DISC_IMAGE,
         NO_EXECUTABLE,
         WRONG_SIZE,
         WRONG_HASH,
@@ -57,6 +92,7 @@ final class GameData {
 
     static final class CheckResult {
         final Check check;
+        /** The picked executable, or the picked disc image for {@link Check#DISC_IMAGE}. */
         final Uri xexUri;
         final String detail;
 
@@ -73,6 +109,12 @@ final class GameData {
      * runtime that dies deep inside the recompiled code with no useful message.
      */
     static CheckResult validate(Context context, Uri treeUri) {
+        // A disc image is a valid source too: the runtime mounts it in place,
+        // so the game runs straight out of the image.
+        Uri image = findDiscImage(context, treeUri, 0);
+        if (image != null) {
+            return new CheckResult(Check.DISC_IMAGE, image, String.valueOf(sizeOf(context, image)));
+        }
         Uri xex = findChild(context, treeUri, XEX_NAME);
         if (xex == null) {
             return new CheckResult(Check.NO_EXECUTABLE, null, null);
@@ -112,14 +154,81 @@ final class GameData {
      *                   scenes tree dominate the size).
      */
     static void importTree(Context context, Uri treeUri, Progress onProgress) throws IOException {
-        File root = gameRoot(context);
+        File root = gameDir(context);
         deleteRecursively(root);
         if (!root.mkdirs() && !root.isDirectory()) {
             throw new IOException("cannot create " + root);
         }
+        // An unpacked tree and a disc image are two ways to hold the same
+        // game; keeping both would double the space and leave the runtime
+        // reading whichever it finds first.
+        deleteRecursively(discImage(context));
         totalBytes = Math.max(1, measure(context, treeUri));
         copiedBytes = 0;
         copyNode(context, treeUri, root, onProgress);
+    }
+
+    /**
+     * Copies the disc image into the app's own files directory.
+     *
+     * <p>The runtime mounts the image in place, so the game is read straight
+     * out of it: nothing has to be unpacked on the phone, and a multi-part
+     * archive is handled once, on a computer.
+     */
+    static void importDiscImage(Context context, Uri image, Progress onProgress) throws IOException {
+        File target = discImage(context);
+        File temporary = new File(context.getFilesDir(), ISO_NAME + ".part");
+        deleteRecursively(temporary);
+        totalBytes = Math.max(1, sizeOf(context, image));
+        copiedBytes = 0;
+        try (InputStream in = context.getContentResolver().openInputStream(image);
+             FileOutputStream out = new FileOutputStream(temporary)) {
+            if (in == null) {
+                throw new IOException("no stream for " + image);
+            }
+            byte[] buffer = new byte[256 * 1024];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                out.write(buffer, 0, read);
+                copiedBytes += read;
+                if (onProgress != null) {
+                    onProgress.onProgress((int) Math.min(100, copiedBytes * 100 / totalBytes));
+                }
+            }
+            out.flush();
+            out.getFD().sync();
+        }
+        // The unpacked tree is not needed any more: the image replaces it.
+        deleteRecursively(gameDir(context));
+        if (target.exists() && !target.delete()) {
+            deleteRecursively(temporary);
+            throw new IOException("cannot replace " + target);
+        }
+        if (!temporary.renameTo(target)) {
+            deleteRecursively(temporary);
+            throw new IOException("cannot rename " + temporary + " to " + target);
+        }
+    }
+
+    /**
+     * The disc image among the picked files, if the user picked one or a
+     * folder that holds one.
+     */
+    private static Uri findDiscImage(Context context, Uri node, int depth) {
+        if (depth > 3) {
+            return null;
+        }
+        if (!isDirectory(context, node)) {
+            String name = displayName(context, node);
+            return name != null && name.toLowerCase(Locale.ROOT).endsWith(".iso") ? node : null;
+        }
+        for (Child child : listChildren(context, node)) {
+            Uri found = findDiscImage(context, child.uri, depth + 1);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     private static long totalBytes = 1;

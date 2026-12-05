@@ -229,12 +229,16 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
     return false;
   }
-  if (!std::filesystem::is_directory(paths.game_data_root)) {
+  if (!std::filesystem::is_directory(paths.game_data_root) &&
+      !std::filesystem::is_regular_file(paths.game_data_root)) {
     auto msg = fmt::format("--game_data_root does not exist: {}", paths.game_data_root.string());
     REXLOG_ERROR("{}", msg);
     rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
     return false;
   }
+  // A file as the game root is a disc image: it is mounted in place, and the
+  // guest sees the same tree as it would in an unpacked folder.
+  const bool game_root_is_image = std::filesystem::is_regular_file(paths.game_data_root);
 
   game_data_root_ = paths.game_data_root;
   user_data_root_ = paths.user_data_root;
@@ -291,7 +295,10 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
   OnLoadXexImage(xex_image);
 
   // Mirrors the game:\ / d:\ -> game_data_root mapping in Runtime::SetupVfs.
-  {
+  // A disc image holds the executable inside itself, so the host path check
+  // below does not apply: the image was already mounted by SetupVfs, and the
+  // loader reads game:\default.xex through the VFS.
+  if (!game_root_is_image) {
     constexpr std::string_view kGameDevice = "game:\\";
     constexpr std::string_view kDDevice = "d:\\";
     std::string_view tail = xex_image;

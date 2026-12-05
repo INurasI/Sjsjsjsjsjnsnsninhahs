@@ -1,0 +1,92 @@
+name: Inspect the game archive (Drive)
+
+# The user's own copy of the disc lives on Google Drive. This workflow
+# downloads it, unpacks the archive and reads the disc image inside, so the
+# port knows exactly what the phone will get: the file list of the image, and
+# the hash of the executable the port is compiled against.
+#
+# It exists because the answer cannot be found any other way: the Actions log
+# host is not reachable from every client, and the sandbox this port is
+# written in cannot reach Drive at all. The result is posted as a commit
+# comment, which comes back through the API.
+#
+# The archive is never committed and never uploaded as an artifact: it is the
+# user's game, and the repository ships no game content (ADR-004).
+
+on:
+  push:
+    branches: [arena/099eaca3-sjsjsjsjsjnsnsninhahs]
+    paths:
+      - '.github/workflows/android-game-data.yml'
+      - 'scripts/inspect_xdvdfs.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # The multi-part archive that holds the disc image.
+  DRIVE_ID_1: '1C5kaxie1KZtK2_oN7Of13FW56xDHocxa'
+  DRIVE_ID_2: '1FtpGlJLDu0Jm0AS8SBdEBTCegTZc66Rg'
+
+jobs:
+  inspect:
+    name: Inspect the disc image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          pip install -q gdown
+
+      - name: Download the archive from Drive
+        run: |
+          mkdir -p game
+          # Part names have to match: 7-Zip joins Данные.7z.001 and .002.
+          gdown --id "$DRIVE_ID_1" -O "game/Данные.7z.001"
+          gdown --id "$DRIVE_ID_2" -O "game/Данные.7z.002"
+          ls -l game/
+
+      - name: Unpack the archive
+        run: |
+          mkdir -p game/extracted
+          # A multi-part archive is opened through its first part only.
+          7z x -y -o"game/extracted" "game/Данные.7z.001" 2>&1 | tail -n 20
+          echo '--- the unpacked tree ---'
+          find game/extracted -maxdepth 3 | head -n 60
+          echo '--- the disc image ---'
+          find game/extracted -iname '*.iso' -type f -exec ls -l {} \;
+
+      - name: Read the disc image
+        run: |
+          set -uo pipefail
+          iso=$(find game/extracted -iname '*.iso' -type f | head -n 1)
+          if [ -z "$iso" ]; then
+            echo "::error title=disc::no disc image inside the archive"
+            exit 1
+          fi
+          ls -l "$iso"
+          status=0
+          python3 scripts/inspect_xdvdfs.py "$iso" --hash default.xex --max-size 7712768 \
+            | tee disc-listing.txt || status=$?
+          {
+            echo '## the disc image'
+            echo '```'
+            cat disc-listing.txt
+            echo '```'
+          } > /tmp/disc-comment.md
+          # The comment comes back through the API, the log does not.
+          GH_TOKEN="${{ github.token }}" gh api -X POST \
+            "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -F body=@/tmp/disc-comment.md >/dev/null || echo "comment post failed"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=disc::the executable inside the image is not the expected revision"
+          fi
+
+      - name: Remove the game data
+        if: always()
+        run: rm -rf game

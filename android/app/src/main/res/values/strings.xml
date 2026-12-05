@@ -12,6 +12,8 @@
     <string name="importing">Importing game data… %1$d%%</string>
     <string name="import_failed">Import failed: %1$s</string>
     <string name="import_done">Game data imported.</string>
+    <string name="disc_image_found">A disc image was found. It is copied into the app\'s own folder and mounted as the game, so nothing has to be unpacked on the phone.</string>
+    <string name="disc_image_ready">Disc image: %1$s</string>
     <string name="xex_not_found">default.xex was not found in the selected folder.</string>
     <string name="xex_wrong_revision">default.xex is not the supported revision (Title ID 534307E4).</string>
     <string name="controller_hint">A Bluetooth or USB gamepad is recommended.</string>

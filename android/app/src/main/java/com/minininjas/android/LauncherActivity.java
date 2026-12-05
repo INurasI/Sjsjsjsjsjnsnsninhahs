@@ -169,8 +169,12 @@ public class LauncherActivity extends Activity {
         selectButton.setVisibility(View.VISIBLE);
         hint.setText(R.string.controller_hint);
         if (imported) {
-            status.setText(getString(R.string.game_data_ready,
-                    GameData.gameRoot(this).getAbsolutePath()));
+            String root = GameData.gameRoot(this).getAbsolutePath();
+            if (GameData.discImage(this).isFile()) {
+                status.setText(getString(R.string.disc_image_ready, root));
+            } else {
+                status.setText(getString(R.string.game_data_ready, root));
+            }
         } else {
             status.setText(R.string.game_data_missing);
         }
@@ -222,6 +226,14 @@ public class LauncherActivity extends Activity {
         worker.execute(() -> {
             GameData.CheckResult check = GameData.validate(this, tree);
             main.post(() -> {
+                if (check.check == GameData.Check.DISC_IMAGE) {
+                    // A disc image: it is copied into the app's own files
+                    // directory and mounted in place, so nothing has to be
+                    // unpacked on the phone.
+                    status.setText(getString(R.string.importing, 0));
+                    worker.execute(() -> doImportImage(check.xexUri));
+                    return;
+                }
                 if (check.check != GameData.Check.OK) {
                     progress.setVisibility(View.GONE);
                     status.setText(messageFor(check));
@@ -232,6 +244,27 @@ public class LauncherActivity extends Activity {
                 worker.execute(() -> doImport(tree));
             });
         });
+    }
+
+    private void doImportImage(Uri image) {
+        try {
+            GameData.importDiscImage(this, image, percent -> main.post(() -> {
+                progress.setProgress(percent);
+                status.setText(getString(R.string.importing, percent));
+            }));
+            main.post(() -> {
+                progress.setVisibility(View.GONE);
+                status.setText(R.string.import_done);
+                refreshState();
+            });
+        } catch (Exception e) {
+            Log.e(TAG, "disc image import failed", e);
+            main.post(() -> {
+                progress.setVisibility(View.GONE);
+                status.setText(getString(R.string.import_failed, e.getMessage()));
+                refreshState();
+            });
+        }
     }
 
     private void doImport(Uri tree) {
@@ -257,6 +290,8 @@ public class LauncherActivity extends Activity {
 
     private String messageFor(GameData.CheckResult check) {
         switch (check.check) {
+            case DISC_IMAGE:
+                return getString(R.string.disc_image_found);
             case NO_EXECUTABLE:
                 return getString(R.string.xex_not_found);
             case WRONG_SIZE:
