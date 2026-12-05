@@ -200,15 +200,26 @@ jobs:
           mkdir -p apk-libs
           unzip -o -q "$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)" \
                 'lib/arm64-v8a/*' -d apk-libs
-          NM=$(find "$ANDROID_NDK_HOME" -name llvm-readelf -type f | head -n 1)
-          [ -n "$NM" ] || { echo "::error::llvm-readelf not found in the NDK"; exit 1; }
+          # NDK 27 no longer ships llvm-readelf; llvm-readobj replaced it, and
+          # binutils readelf is on every runner. Try all three rather than
+          # failing the job over the name of a tool.
+          NM=""
+          for candidate in llvm-readelf llvm-readobj readelf; do
+            found=$(find "$ANDROID_NDK_HOME" -name "$candidate" -type f 2>/dev/null | head -n 1)
+            [ -n "$found" ] && { NM="$found"; break; }
+            command -v "$candidate" >/dev/null && { NM=$(command -v "$candidate"); break; }
+          done
+          [ -n "$NM" ] || { echo "::error::no ELF reader (llvm-readelf/llvm-readobj/readelf) available"; exit 1; }
+          echo "using $NM"
           packaged=$(ls apk-libs/lib/arm64-v8a/ | sort)
           echo "packaged: $(echo $packaged | tr '\n' ' ')"
           # System libraries Android always provides; anything else must ship.
           system_re='^(libc|libm|libdl|liblog|libandroid|libEGL|libGLESv[0-9]|libvulkan|libz|libstdc\+\+|libjnigraphics|libOpenSLES|libaaudio|libmediandk|libnativewindow|libcamera2ndk)\.so$'
           missing=""
           for so in apk-libs/lib/arm64-v8a/*.so; do
-            for need in $("$NM" -d "$so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+            # readelf prints "[libfoo.so]": llvm-readobj prints "[libfoo.so,"
+            # with a trailing comma depending on version. Strip both.
+            for need in $("$NM" -d "$so" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\([^],]*\).*/\1/p'); do
               if echo "$need" | grep -qE "$system_re"; then continue; fi
               if ! echo "$packaged" | grep -qx "$need"; then
                 echo "::error title=deps::$(basename "$so") needs $need, which is not in the APK"
