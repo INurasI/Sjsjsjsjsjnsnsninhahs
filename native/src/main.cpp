@@ -26,6 +26,7 @@
 #include <rex/logging.h>
 
 #include "minininjas_app.h"
+#include "minininjas_gamepad.h"
 
 #ifdef MINININJAS_FULL_BUILD
 REXCVAR_DEFINE_BOOL(minininjas_native_ramp, false, "MiniNinjas",
@@ -106,6 +107,46 @@ JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setAppFolder
 JNIEXPORT jboolean JNICALL Java_com_minininjas_android_MiniNinjasNative_isFullBuild(JNIEnv*,
                                                                                    jclass) {
   return minininjas::android::FullBuild() ? JNI_TRUE : JNI_FALSE;
+}
+
+// --- On-screen gamepad -----------------------------------------------------
+//
+// The overlay sends one call per touch event with the whole pad state, not diffs:
+// a dropped or reordered event then cannot leave a button stuck down. Button
+// bits and stick units are the guest's own (XInput), so the Java side only has
+// to decide which of its buttons is pressed and how far a thumb has moved.
+
+JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setTouchPadState(
+    JNIEnv*, jclass, jint buttons, jint left_x, jint left_y, jint right_x, jint right_y,
+    jint left_trigger, jint right_trigger) {
+  minininjas::gamepad::SetTouchState(
+      static_cast<uint16_t>(buttons), static_cast<int16_t>(left_x), static_cast<int16_t>(left_y),
+      static_cast<int16_t>(right_x), static_cast<int16_t>(right_y),
+      static_cast<uint8_t>(left_trigger), static_cast<uint8_t>(right_trigger));
+}
+
+JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setTouchPadConnected(
+    JNIEnv*, jclass, jboolean connected) {
+  minininjas::gamepad::Connect(connected == JNI_TRUE);
+}
+
+JNIEXPORT jboolean JNICALL Java_com_minininjas_android_MiniNinjasNative_isTouchPadConnected(
+    JNIEnv*, jclass) {
+  return minininjas::gamepad::IsConnected() ? JNI_TRUE : JNI_FALSE;
+}
+
+// Returns milliseconds*10 for the last frame, which avoids sending a double
+// across JNI for a value the overlay only displays.
+JNIEXPORT jint JNICALL Java_com_minininjas_android_MiniNinjasNative_lastFrameMsX10(JNIEnv*,
+                                                                                    jclass) {
+  const auto clock = minininjas::gamepad::SampleFrameClock();
+  return static_cast<jint>(clock.frame_ms * 10.0 + 0.5);
+}
+
+// Frame count since launch: the overlay uses the difference between two samples
+// to notice a stalled game rather than trusting the timing alone.
+JNIEXPORT jlong JNICALL Java_com_minininjas_android_MiniNinjasNative_frameCount(JNIEnv*, jclass) {
+  return static_cast<jlong>(minininjas::gamepad::SampleFrameClock().frame_count);
 }
 
 }  // extern "C"

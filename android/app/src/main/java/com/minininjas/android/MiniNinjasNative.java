@@ -48,4 +48,25 @@ final class MiniNinjasNative {
 
     /** True when the native side was compiled with the real game code. */
     static native boolean isFullBuild();
+
+    // --- On-screen gamepad and frame clock --------------------------------
+    //
+    // One call carries the entire pad, never a diff: if an event is dropped the
+    // pad cannot get stuck with a button held. Sticks are in Xbox 360 units
+    // (-32768..32767) and the button bits are XInput's, so the conversions from
+    // screen pixels happen on this side, next to the layout that defines them.
+
+    static native void setTouchPadState(int buttons, int leftX, int leftY,
+                                        int rightX, int rightY,
+                                        int leftTrigger, int rightTrigger);
+
+    static native void setTouchPadConnected(boolean connected);
+
+    static native boolean isTouchPadConnected();
+
+    /** Last presented guest frame, in tenths of a millisecond. */
+    static native int lastFrameMsX10();
+
+    /** Guest frames presented since launch. */
+    static native long frameCount();
 }

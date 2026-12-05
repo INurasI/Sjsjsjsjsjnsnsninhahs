@@ -27,7 +27,9 @@
 #include <stdexcept>
 #include <string>
 
+#include "minininjas_fps_counter.h"
 #include "minininjas_full_frame.h"
+#include "minininjas_gamepad.h"
 
 // A smoke build has no generated code: no native hooks and no guest memory to
 // patch. The app still runs, so the launcher and the native stack are
@@ -72,6 +74,21 @@ class MiniNinjasApp : public rex::ReXApp {
 
   void OnPostInitLogging() override { rex::SetAllLevels(spdlog::level::warn); }
 
+  // The overlay and the counter both live for the whole session, so they are
+  // created once here rather than toggled by a keybind: a phone has no F3.
+  void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
+    if (!drawer) {
+      return;
+    }
+    fps_counter_ = new minininjas::ui::FpsCounter(drawer);
+    drawer->AddDialog(fps_counter_);
+
+    // The touch pad exists on Android only. Connecting it here keeps the Java
+    // overlay's lifetime tied to the app's rather than to an Activity restart.
+    minininjas::gamepad::Connect(true);
+  }
+
+
   void OnPreSetup(rex::RuntimeConfig& config) override {
 #ifdef MINININJAS_FULL_BUILD
     minininjas::cpu::EnableNativeRamp(REXCVAR_GET(minininjas_native_ramp));
@@ -97,6 +114,11 @@ class MiniNinjasApp : public rex::ReXApp {
     // user_data_root/cache_root come from GetUserFolder(), which resolves to
     // REX_APP_FOLDER (the app's private files dir) on Android. Nothing to do.
   }
+
+  // Owned by the drawer after AddDialog(): the dialog deletes itself when it
+  // closes, and the drawer drops its pointer first, so this must not be a
+  // unique_ptr. It is created once and never closed from here.
+  minininjas::ui::FpsCounter* fps_counter_ = nullptr;
 
   void OnPostLoadXexImage() override {
 #ifndef MINININJAS_FULL_BUILD

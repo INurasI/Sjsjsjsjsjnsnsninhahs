@@ -149,7 +149,15 @@ endif()
 # ─────────────────────────────────────────────────────────────────────────────
 # The port
 # ─────────────────────────────────────────────────────────────────────────────
-set(MINININJAS_PORT_SOURCES src/main.cpp)
+# These four are platform code, not game code: the touch pad, the FPS counter
+# and the frame-clock hook work identically in a smoke build, where they are the
+# only way to tell the app is actually running frames. They do not include the
+# generated PCH, which is why they can live outside the full-build block.
+set(MINININJAS_PORT_SOURCES
+    src/main.cpp
+    src/minininjas_frame_clock.cpp
+    src/minininjas_gamepad.cpp
+    src/minininjas_fps_counter.cpp)
 if(MINININJAS_FULL_BUILD)
   # Handwritten replacements for hot generated functions plus the coroutine
   # bridge. They exist only to override codegen output, so a smoke build has

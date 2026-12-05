@@ -77,6 +77,10 @@ REXCVAR_DEFINE_BOOL(vulkan_dynamic_rendering, true, "GPU/Vulkan",
                     "device (falls back to render passes otherwise)")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
+// Implemented by the port (native/src/minininjas_frame_clock.cpp) and declared
+// weak so a build without it links and runs unchanged.
+extern "C" void rex_guest_frame_presented_hook() __attribute__((weak));
+
 namespace rex::graphics::vulkan {
 
 namespace {
@@ -2441,6 +2445,14 @@ void VulkanCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
   kernel::xboxkrnl::VdQueryVideoMode(&video_mode);
   uint32_t display_width = std::max(uint32_t(1), uint32_t(video_mode.display_width));
   uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
+
+  // PARCHE LOCAL - Mini Ninjas: the port's FPS counter needs to know when the
+  // guest actually swapped, not when the UI thread repainted. A weak symbol
+  // keeps this a no-op for every other title and for the SDK on its own, which
+  // is what lets the vendored tree stay close to upstream.
+  if (rex_guest_frame_presented_hook) {
+    rex_guest_frame_presented_hook();
+  }
 
   presenter->RefreshGuestOutput(
       guest_output_width, guest_output_height, display_width, display_height,
