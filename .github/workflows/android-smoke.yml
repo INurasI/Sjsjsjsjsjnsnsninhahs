@@ -87,10 +87,23 @@ jobs:
           SDL_JAVA="sdk/thirdparty/sdl3/android-project/app/src/main/java"
           test -d "$SDL_JAVA"
           mkdir -p /tmp/javac-check
+          set +e
           javac -proc:none -d /tmp/javac-check \
                 -classpath "$PLATFORM_JAR" \
                 -sourcepath "android/app/src/main/java:$SDL_JAVA" \
-                android/app/src/main/java/com/minininjas/android/*.java
+                android/app/src/main/java/com/minininjas/android/*.java > javac.log 2>&1
+          javac_status=$?
+          set -e
+          cat javac.log
+          if [ "$javac_status" -ne 0 ]; then
+            # Surface the first few errors as workflow annotations: the raw log
+            # lives on a blob host that some clients cannot read, but the
+            # annotations come back with the run itself.
+            head -40 javac.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error title=javac::$line"
+            done
+            exit 1
+          fi
           echo "launcher sources compile cleanly"
 
       - name: Install Android SDK components
