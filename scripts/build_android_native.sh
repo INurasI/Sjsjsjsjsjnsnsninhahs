@@ -146,13 +146,30 @@ rm -rf "$jni_dir"
 mkdir -p "$jni_dir"
 shopt -s nullglob
 staged=0
-for so in "$build_dir"/*/*.so "$build_dir"/*/*/*.so; do
+# Our own targets are written into the build tree, but the SDK's are not:
+# sdk/CMakeLists.txt redirects CMAKE_LIBRARY_OUTPUT_DIRECTORY to
+# sdk/out/<platform> from inside its own scope, so SDL3 lands there and not in
+# build/. Scanning only the build tree packaged libmain.so and the GPU plugin
+# and silently dropped libSDL3.so, which is why the APK verify step complained
+# about a library that had in fact been built.
+for so in "$build_dir"/*/*.so "$build_dir"/*/*/*.so \
+          sdk/out/*/*.so sdk/out/*/*/*.so; do
   cp -f "$so" "$jni_dir/"
   staged=$((staged + 1))
 done
 shopt -u nullglob
 [ "$staged" -gt 0 ] || die "no .so files were produced in $build_dir"
 log "staged $staged native libraries in $jni_dir"
+
+# CMake does not build the C++ runtime: with -DANDROID_STL=c++_shared the NDK
+# supplies it, and it has to be packaged next to the libraries that link it.
+# Nothing in the project copied it, so the APK was missing libc++_shared.so
+# and would have failed to start on a device.
+cxx_shared=$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" \
+              -path "*aarch64-linux-android/libc++_shared.so" 2>/dev/null | head -n 1)
+[ -n "$cxx_shared" ] || die "libc++_shared.so not found in $ANDROID_NDK_HOME"
+cp -f "$cxx_shared" "$jni_dir/"
+log "staged $(basename "$cxx_shared") from the NDK"
 
 log "packaging (assemble${variant^})"
 (cd android && ./gradlew --no-daemon "assemble${variant^}")
