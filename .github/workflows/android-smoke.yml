@@ -208,6 +208,19 @@ jobs:
               echo "::notice title=build-very-end::$line"
             done
             echo "::notice title=build-lines::$(wc -l < build.log) lines total"
+            # The tail showed 'ninja: build stopped: subcommand failed', so the
+            # compiler error is somewhere above, not at the end. clang always
+            # writes 'N errors generated' last for a failing unit; print that
+            # line and the context around it.
+            ERR_LINE=$(grep -n "errors\? generated" build.log | tail -1 | cut -d: -f1)
+            if [ -n "$ERR_LINE" ]; then
+              START=$((ERR_LINE > 45 ? ERR_LINE - 45 : 1))
+              sed -n "${START},${ERR_LINE}p" build.log | while IFS= read -r line; do
+                echo "::error title=compile-error::$line"
+              done
+            else
+              echo "::error title=compile-error::no 'errors generated' line found"
+            fi
             echo "--- does the log mention gradle at all? ---"
             if grep -qi "gradlew\|Task :app:assemble" build.log; then
               echo "::notice title=build-tail::gradle ran"
