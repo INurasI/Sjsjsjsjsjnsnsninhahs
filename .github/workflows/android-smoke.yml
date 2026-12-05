@@ -12,7 +12,14 @@ name: Android smoke build
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      # The working branch of this session. The smoke build is the fast
+      # feedback for the native stack: it links exactly the same libraries as
+      # the full build, but without the codegen and the game data, so a
+      # missing link library shows up in seven minutes instead of half an
+      # hour.
+      - arena/099eaca3-sjsjsjsjsjnsnsninhahs
     paths:
       - 'native/**'
       - 'android/**'
