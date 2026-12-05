@@ -209,9 +209,17 @@ rexglue_configure_target(main GPU_PLUGINS xenos)
 # Only rex::runtime: it already contains rexcore / rexfilesystem / rexui /
 # rexaudio / rexinput as OBJECT libraries (sdk/src/kernel/CMakeLists.txt).
 # Linking rexui again would put a second copy of every UI object in the APK and
-# fail the link on duplicate symbols. Its PUBLIC Android dependencies (EGL,
-# GLESv3, android) come through with it.
+# fail the link on duplicate symbols. Its Android dependency (libandroid.so)
+# comes through with it.
 target_link_libraries(main PRIVATE rex::runtime)
+
+# EGL and OpenGL ES, for the port's own GPU query (minininjas_gpu.cpp asks the
+# driver what it is). rexui links them too, but PRIVATE, and PRIVATE does not
+# travel: without these two the link fails with
+#   ld.lld: error: undefined symbol: eglGetDisplay
+# Both are system libraries that every Android device provides, so nothing has
+# to be packaged for them.
+target_link_libraries(main PRIVATE EGL GLESv3)
 
 # rexruntime links rexui PRIVATE, so rexui's own dependencies do not propagate
 # their include directories. Two of those are needed just to parse headers:
