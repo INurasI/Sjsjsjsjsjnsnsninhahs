@@ -1,5 +1,7 @@
 #include "minininjas_gpu.h"
 
+#include "minininjas_gpu_classify.h"
+
 // The query uses EGL and OpenGL ES, which only exist on Android. The port is
 // an Android port, but the file is compiled by the SDK's own host builds too,
 // where it simply reports an unknown GPU.
@@ -22,12 +24,6 @@ using GLubyte = unsigned char;
 namespace minininjas::gpu {
 namespace {
 
-std::string Lower(std::string value) {
-  std::transform(value.begin(), value.end(), value.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  return value;
-}
-
 std::string GlString(GLenum name) {
 #if MINININJAS_HAVE_GLES
   const GLubyte* value = glGetString(name);
@@ -36,43 +32,6 @@ std::string GlString(GLenum name) {
   (void)name;
   return {};
 #endif
-}
-
-Vendor Classify(const std::string& renderer, const std::string& vendor, bool* software) {
-  const auto text = Lower(renderer + " " + vendor);
-  *software = text.find("swiftshader") != std::string::npos ||
-              text.find("llvmpipe") != std::string::npos ||
-              text.find("software") != std::string::npos ||
-              text.find("android emulator") != std::string::npos;
-  if (*software) {
-    return Vendor::kOther;
-  }
-  if (text.find("adreno") != std::string::npos) {
-    return Vendor::kAdreno;
-  }
-  // "Maleoon" is Huawei's own GPU (Kirin 9000 and later); it behaves like
-  // the Mali it replaced, but it is not an Arm part.
-  if (text.find("mali") != std::string::npos || text.find("immortalis") != std::string::npos) {
-    return Vendor::kMali;
-  }
-  if (text.find("maleoon") != std::string::npos || text.find("helio") != std::string::npos ||
-      text.find("kirin") != std::string::npos || text.find("hisilicon") != std::string::npos) {
-    return Vendor::kHelio;
-  }
-  return Vendor::kOther;
-}
-
-const char* ProfileName(Vendor vendor) {
-  switch (vendor) {
-    case Vendor::kAdreno:
-      return "adreno";
-    case Vendor::kMali:
-      return "mali";
-    case Vendor::kHelio:
-      return "helio";
-    default:
-      return "generic";
-  }
 }
 
 Info Query() {
@@ -131,7 +90,7 @@ Info Query() {
   }
 
   if (!info.renderer.empty()) {
-    info.vendor_id = Classify(info.renderer, info.vendor, &info.software);
+    info.vendor_id = ClassifyVendor(info.renderer, info.vendor, &info.software);
     info.profile = ProfileName(info.vendor_id);
   }
   return info;

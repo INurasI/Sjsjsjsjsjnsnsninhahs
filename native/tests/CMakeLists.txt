@@ -34,7 +34,18 @@ target_include_directories(test_frame_limiter PRIVATE ../src)
 add_executable(test_frame_budget test_frame_budget.cpp)
 target_include_directories(test_frame_budget PRIVATE ../src)
 
+# The render mode patch is a header of pure byte handling as well.
+add_executable(test_full_frame test_full_frame.cpp)
+target_include_directories(test_full_frame PRIVATE ../src)
+
+# The GPU classification is a header of pure string handling: the EGL query
+# that produces the strings is Android-only, the rule that reads them is not.
+add_executable(test_gpu_classify test_gpu_classify.cpp)
+target_include_directories(test_gpu_classify PRIVATE ../src)
+
 enable_testing()
 add_test(NAME settings COMMAND test_settings)
 add_test(NAME frame_limiter COMMAND test_frame_limiter)
 add_test(NAME frame_budget COMMAND test_frame_budget)
+add_test(NAME full_frame COMMAND test_full_frame)
+add_test(NAME gpu_classify COMMAND test_gpu_classify)
