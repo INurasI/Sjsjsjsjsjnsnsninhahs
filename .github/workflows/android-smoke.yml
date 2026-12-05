@@ -86,6 +86,25 @@ jobs:
           test -f "$PLATFORM_JAR"
           SDL_JAVA="sdk/thirdparty/sdl3/android-project/app/src/main/java"
           test -d "$SDL_JAVA"
+          # R is produced by AGP from res/ during assemble, so a bare javac run
+          # has none. Generating the same shape here (one public static final
+          # int per resource) is enough to type-check the sources that use it.
+          R_GEN=/tmp/javac-check/gen/com/minininjas/android
+          mkdir -p "$R_GEN"
+          {
+            echo 'package com.minininjas.android;'
+            echo 'public final class R {'
+            echo '  public static final class string {'
+            for name in $(grep -o 'name="[a-z_]*"' android/app/src/main/res/values/strings.xml \
+                          | sed 's/name="//;s/"//'); do
+              echo "    public static final int $name = 0;"
+            done
+            echo '  }'
+            echo '  public static final class attr {'
+            echo '    public static final int progress = 0;'
+            echo '  }'
+            echo '}'
+          } > "$R_GEN/R.java"
           mkdir -p /tmp/javac-check
           set +e
           # SDLActivity references SDLGenericMotionListener_API14, which lives in
