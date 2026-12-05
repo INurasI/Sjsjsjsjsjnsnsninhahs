@@ -1,86 +1,99 @@
-# SETTINGS — what the player can change, and when it takes effect
+# НАСТРОЙКИ — что игрок может менять и когда это вступает в силу
 
-> The settings live in one plain text file, `settings.ini`, in the app's private
-> directory (`/data/data/com.minininjas.android/files/settings.ini`). The
-> launcher writes it, the port reads it. The format is `key = value`, one per
-> line; `#` starts a comment. Unknown keys are ignored, so a file written by a
-> newer build stays usable by an older one.
+> Настройки лежат в одном обычном текстовом файле `settings.ini` в приватном
+> каталоге приложения (`/data/data/com.minininjas.android/files/settings.ini`).
+> Его пишет лаунчер, его читает порт. Формат — `key = value`, по одному на
+> строку; `#` начинает комментарий. Неизвестные ключи игнорируются, поэтому файл
+> от более новой сборки остаётся пригодным для более старой.
 
-## Where the settings are
+## Где находятся настройки
 
-| Where | What |
+| Где | Что |
 |---|---|
-| Launcher → **Settings** | The full screen. Everything below is here. |
-| In game → **MENU** (top right) | The two settings that work while the game runs: the frame rate limit and the counter. |
-| `settings.ini` | The file both sides read. |
+| Лаунчер → **Settings** | Полный экран. Все настройки ниже — здесь. |
+| В игре → **MENU** (справа сверху) | Две настройки, которые работают на ходу: лимит кадров и счётчик. |
+| `settings.ini` | Файл, который читают обе стороны. |
 
-## The settings
+## Настройки
 
-| Setting | Values | Default | When it takes effect |
+| Настройка | Значения | По умолчанию | Когда вступает в силу |
 |---|---|---|---|
-| **Frame rate** | Unlimited / 30 FPS / 60 FPS | Unlimited | Live (in-game menu) and on the next start |
-| **Render resolution** | 100% (1280x720) / 85% (1088x608) / 75% (960x544) | 100% | Next start |
-| **GPU profile** | Automatic / Adreno / Mali / Helio / Generic | Automatic | Next start |
-| **FPS counter** | On / Off | On | Live (in-game menu) and on the next start |
-| **V-Sync** | On / Off | On | Next start |
-| **On-screen gamepad** | On / Off | On | Next start |
-| **Graphics API** | Vulkan | — | Not changeable, see below |
+| **Частота кадров** | Unlimited / 30 FPS / 60 FPS | Unlimited | На ходу (меню в игре) и при следующем старте |
+| **Разрешение рендера** | 100% (1280x720) / 85% (1088x608) / 75% (960x544) | 100% | При следующем старте |
+| **Профиль GPU** | Автоматически / Adreno / Mali / Helio / Общий | Автоматически | При следующем старте |
+| **Счётчик FPS** | Вкл / выкл | Вкл | На ходу (меню в игре) и при следующем старте |
+| **V-Sync** | Вкл / выкл | Вкл | При следующем старте |
+| **Экранный геймпад** | Вкл / выкл | Вкл | При следующем старте |
+| **Графический API** | Vulkan | — | Не меняется, см. ниже |
+| **Подсказка производительности** | Вкл / выкл | Вкл | При следующем старте |
 
-### Frame rate
+### Частота кадров
 
-"Unlimited" is as fast as the device manages, and the game is not made to wait
-for the display. With V-Sync on it is the display that decides the rate (60 on
-a 60 Hz panel). 30 and 60 are hard limits: the port holds the frame back before
-it is shown, so the game itself slows down rather than the picture stuttering.
+«Unlimited» — это так быстро, как позволяет устройство, и игра не ждёт
+дисплей. При включённом V-Sync темп задаёт сам дисплей (60 на панели 60 Гц).
+30 и 60 — это жёсткие пределы: порт придерживает кадр **до** показа, поэтому
+медленнее становится сама игра, а не картинка.
 
-The game asks for the panel's fastest mode on startup (`preferredDisplayModeId`),
-so a 90 or 120 Hz phone can show more than 60 frames a second when the device
-is fast enough.
+Игра при старте просит у Android самый быстрый режим панели
+(`preferredDisplayModeId`), так что телефон с 90 или 120 Гц может показывать
+больше 60 кадров в секунду, если устройство тянет.
 
-### Render resolution
+### Разрешение рендера
 
-This is the game's **own** render resolution, not the window's: the game draws
-into smaller surfaces and the presenter scales the result up to the screen. On a
-weak phone this is the setting that buys the most frames, because it cuts the
-pixels the GPU has to fill.
+Это **собственное** разрешение игры, а не окна: игра рисует в меньшие
+поверхности, а презентер растягивает результат на экран. На слабом телефоне
+это единственная настройка, которая заметно добавляет кадры, потому что она
+уменьшает число пикселей, которые GPU должен залить.
 
-100% is the game's native 1280x720 and is the default. 85% and 75% are rounded
-to 16-pixel tiles, which is what the game's own rectangles use.
+100% — это собственное разрешение игры 1280x720 и значение по умолчанию.
+85% и 75% округлены до тайлов по 16 пикселей: собственные прямоугольники
+игры тоже кратны 16.
 
-The resolution is applied by patching the game's render mode table at a fixed
-address in the executable. If the executable is not the revision this port
-knows, the patch is refused and the game runs at 100% rather than at a broken
-resolution.
+Разрешение применяется правкой таблицы режима рендера гостя по фиксированному
+адресу в исполняемом файле. Если это не та ревизия образа, которую знает порт,
+правка отклоняется и игра запускается в 100% — лучше, чем сломанное
+разрешение.
 
-### GPU profile
+### Профиль GPU
 
-The profile decides how the port presents frames and how much memory the
-texture cache may use.
+Профиль определяет, как порт показывает кадры и сколько памяти может занять
+кэш текстур.
 
-| Profile | Present mode | Texture cache |
+| Профиль | Режим показа | Кэш текстур |
 |---|---|---|
-| Adreno | FIFO, relaxed wait, no mailbox | 384 / 768 MB |
-| Mali | FIFO, relaxed wait, no mailbox | 160 / 320 MB |
-| Helio / Kirin | FIFO, strict wait, no mailbox | 160 / 320 MB |
-| Generic | Mailbox, relaxed wait | 384 / 768 MB |
+| Adreno | FIFO, мягкое ожидание, без mailbox | 384 / 768 МБ |
+| Mali | FIFO, мягкое ожидание, без mailbox | 160 / 320 МБ |
+| Helio / Kirin | FIFO, строгое ожидание, без mailbox | 160 / 320 МБ |
+| Общий | Mailbox, мягкое ожидание | 384 / 768 МБ |
 
-"Automatic" picks the profile from the GPU the device reports through OpenGL
-ES (`GL_RENDERER`): Adreno, Mali, Immortalis, Maleoon, Helio and Kirin are
-recognised. The detected GPU is shown at the top of the settings screen.
+«Автоматически» выбирает профиль по GPU, который устройство сообщает через
+OpenGL ES (`GL_RENDERER`): распознаются Adreno, Mali, Immortalis, Maleoon,
+Helio и Kirin. Найденный GPU показан вверху экрана настроек.
 
-Mali does not implement `VK_PRESENT_MODE_MAILBOX_KHR` at all, so asking for it
-only makes the presenter try and fall back. The smaller texture cache on Mali
-and Helio is about the phone's total memory: the SDK's own limit of 768 MB can
-ask for more than a 3 GB phone will give.
+Mali вообще не реализует `VK_PRESENT_MODE_MAILBOX_KHR`, поэтому просить его
+значит заставить презентер попробовать и откатиться. Меньший кэш текстур на
+Mali и Helio — это про память телефона: лимит SDK в 768 МБ может запросить
+больше, чем даст система на телефоне с 2-3 ГБ.
 
-### Graphics API
+### Подсказка производительности
 
-Vulkan. The Xbox 360 GPU is translated to Vulkan and to nothing else. The SDK
-carries an OpenGL ES presenter, but there is no OpenGL ES version of the Xenos
-renderer behind it, so an OpenGL ES mode would draw nothing. Writing that
-renderer is a second full backend, not a switch.
+Android Dynamic Performance Framework (ADPF, Android 13 и новее) — это способ
+сказать системе, сколько времени занимает кадр. Без него governor видит
+процесс, который то полностью нагружает CPU, то полностью простаивает, и
+усредняет: большие ядра остаются на трети частоты.
 
-## Reading the file by hand
+Порт называет системе поток гостевой игры и поток показа кадра, задаёт бюджет
+кадра (1/30 или 1/60 секунды) и сообщает фактическое время работы. На более
+старых системах подсказки просто нет, и ничего не ломается.
+
+### Графический API
+
+Vulkan. Xbox 360 GPU транслируется только в Vulkan. В SDK есть презентер
+OpenGL ES, но за ним нет GLES-версии рендерера Xenos: GLES-режим рисовал бы
+пустоту. Написать такой рендерер — это второй полноценный бэкенд, а не
+переключатель.
+
+## Как прочитать файл вручную
 
 ```sh
 adb shell run-as com.minininjas.android cat files/settings.ini
@@ -93,14 +106,15 @@ fps_limit = 0
 render_scale = 100
 vsync = true
 touch_controls = true
+performance_hint = true
 gpu_profile = auto
 api = vulkan
 ```
 
-## What is not a setting
+## Что настройкой не является
 
-- **The graphics API.** See above.
-- **The shader translation.** The Xenos microcode is translated to SPIR-V while
-  the pipelines are created; there is nothing to choose.
-- **The window size.** The game is 16:9 and the phone is not; the presenter
-  scales and letterboxes as it sees fit.
+- **Графический API.** См. выше.
+- **Трансляция шейдеров.** Микрокод Xenos транслируется в SPIR-V при создании
+  конвейеров; выбирать нечего.
+- **Размер окна.** Игра — 16:9, а телефон нет; презентер масштабирует и
+  подгоняет по центру, как умеет.

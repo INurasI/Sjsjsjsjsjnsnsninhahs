@@ -174,8 +174,16 @@ jobs:
           if [ "$status" -ne 0 ]; then
             # The Actions log is served from a blob host some clients cannot
             # reach, so the compiler's own words are posted as annotations.
-            grep -E "error:" /tmp/javac.log | head -n 20 | cut -c1-380 \
+            grep -E "error:" /tmp/javac.log | head -n 30 | cut -c1-380 \
               | while IFS= read -r line; do echo "::error title=javac::$line"; done
+            # The Actions log is served from a blob host some clients cannot
+            # reach, so the compiler's own words are posted where they can be
+            # read: as annotations on the run and as a commit comment.
+            { echo '## javac failed'; echo '```'; cat /tmp/javac.log; echo '```'; } \
+              > /tmp/javac-comment.md
+            GH_TOKEN="${{ github.token }}" gh api -X POST \
+              "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+              -F body=@/tmp/javac-comment.md >/dev/null || echo "comment post failed"
             exit 1
           fi
           echo "launcher sources compile cleanly"
