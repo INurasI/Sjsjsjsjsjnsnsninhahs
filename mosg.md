@@ -264,3 +264,4 @@ resolve қабатына бөлшек масштаб енгізуді талап
 - **mali_gralloc: R8 not supported (format 0x3b, usage 0xb00)** — сообщения драйвера Mali. Из
   кода SDK не видно, какой путь их вызывает (R8 используется в текстурах). Не исправлено.
 - **vertexPipelineStoresAndAtomics отсутствует** — пропускаются draws с memory export. Не исправлено.
+- Сборка: коммит `91c9218`, run `47547910467` — **success**.
