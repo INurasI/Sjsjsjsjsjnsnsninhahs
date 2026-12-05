@@ -160,6 +160,19 @@ Android APK (Java, framework-only launcher; без AndroidX, без Compose)
    `/usr/include/X11`, но на GitHub-раннере X11 есть, а `wayland-client` и
    `dbus` нет. Теперь проверяются все четыре заголовка, нужных десктопной ветке.
 
+### GPU-путь проверен по коду (Android → Vulkan)
+
+| Звено | Что проверено | Итог |
+|---|---|---|
+| Бэкенд | `sdk/CMakeLists.txt:42-48`: на не-Windows `REXGLUE_USE_VULKAN=ON`, `D3D12=OFF` | ✅ на Android будет Vulkan, как требует задача |
+| Плагин | `rexglue_configure_target(main GPU_PLUGINS xenos)` → цель `rexgpu-xenos` существует (`sdk/src/graphics/CMakeLists.txt:107`) | ✅ |
+| В APK | `android/app/src/main/cpp/CMakeLists.txt:51` — `add_dependencies(main rexgpu-xenos)`; Gradle пакует `jniLibs` | ✅ |
+| Загрузка | `gpu_plugin_loader.cpp:95-103` — на Android грузится по soname `librexgpu-xenos.so` без пути, потому что `/proc/self/exe` = `/system/bin/app_process64` | ✅ в SDK это учтено явно |
+| 16 КБ страницы | `sdk/CMakeLists.txt:161` `add_link_options(...max-page-size=16384)` стоит **до** всех `add_subdirectory` (313+), поэтому наследуется всеми целями SDK (SDL3, hooks); `main` и плагин получают флаг ещё и явно | ✅ |
+
+Это отвечает на требование «GPU — трансляция Xbox 360 в Vulkan через rexglue-xenos»:
+цепочка не декларативная, а проверена по каждому звену.
+
 ### Кодоген детерминирован (проверено)
 
 Два независимых прогона `codegen --force` + `patch_coroutines.py` дают
