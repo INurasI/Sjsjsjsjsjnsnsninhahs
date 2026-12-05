@@ -99,12 +99,31 @@ Actions для повторяемых сборок».
 репозитория, но файл качается обычной ссылкой:
 
 ```
-https://github.com/INurasI/Sjsjsjsjsjnsnsninhahs/releases/download/apk-latest/app-release.apk
+https://github.com/INurasI/Sjsjsjsjsjnsnsninhahs/releases
+```
+
+Черновик называется «Mini Ninjas APK (draft)», файл внутри — `app-release.apk`.
+У черновика нет тега в git, поэтому настоящая ссылка на файл выглядит так:
+
+```
+https://github.com/INurasI/Sjsjsjsjsjnsnsninhahs/releases/download/untagged-<хэш>/app-release.apk
+```
+
+Точную ссылку с хэшем отдаёт API релизов. Скачать из командной строки
+(нужен свой токен GitHub) можно так:
+
+```bash
+gh release download apk-latest -R INurasI/Sjsjsjsjsjnsnsninhahs -p app-release.apk
 ```
 
 Публиковать его как обычный релиз нельзя: внутри перекомпилированная игра,
 а она защищена авторским правом. Черновик — это ровно тот случай, где файл
 достаётся владельцу и не раздаётся всем подряд.
+
+Опубликованный файл: `app-release.apk`, 75 722 156 байт,
+sha256 `5857267cf0c1cb764bf4fafe9c3de76b01e071e157b5c5b02634d2c300a22d9b`.
+Собран прогоном `47571275819` (полная сборка с игрой) и выложен прогоном
+`47573362156` (`android-publish-apk.yml`).
 
 ### Почему прогон `47570128626` упал
 
