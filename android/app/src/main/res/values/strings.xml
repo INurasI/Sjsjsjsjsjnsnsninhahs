@@ -6,7 +6,9 @@
     <string name="play">Play</string>
     <string name="game_data_missing">Game data is not imported yet.</string>
     <string name="game_data_ready">Game data: %1$s</string>
-    <string name="smoke_build">This APK was built without the game (smoke build). It cannot run Mini Ninjas.</string>
+    <string name="smoke_build">This APK has no recompiled game inside it (a \"smoke build\"). It can check that the port installs and starts, but it cannot run Mini Ninjas. A playable APK is built by the \"Android full build\" workflow from your own default.xex.</string>
+    <string name="smoke_build_short">No game code in this APK</string>
+    <string name="select_disabled_in_smoke">Selecting game data does nothing in a smoke build: there is no recompiled code for it to feed.</string>
     <string name="importing">Importing game data… %1$d%%</string>
     <string name="import_failed">Import failed: %1$s</string>
     <string name="import_done">Game data imported.</string>
