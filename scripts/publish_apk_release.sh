@@ -54,6 +54,20 @@ fi
 note "release id: $id"
 
 # ── The upload ───────────────────────────────────────────────────────────────
+# A release holds one asset per name: uploading a second file under a name
+# that is already taken is answered with 422 "Validation Failed". The old
+# file is deleted before every attempt, so the release always carries the
+# newest build and a run that lost the race with another one recovers.
+drop_old() {
+  local old
+  old=$(gh api "repos/$repo/releases/$id/assets" \
+          --jq "map(select(.name == \"$name\")) | .[0].id // empty")
+  if [ -n "$old" ]; then
+    note "deleting the previous $name (asset $old)"
+    gh api -X DELETE "repos/$repo/releases/$id/assets/$old" >/dev/null
+  fi
+}
+
 # GitHub serves the asset upload route on uploads.github.com. Two traps:
 #   * `gh api --hostname uploads.github.com` does not work - gh prefixes
 #     "api." to the host and would ask for api.uploads.github.com. A full
@@ -62,14 +76,15 @@ note "release id: $id"
 #     tag in git: the release is therefore addressed by its id.
 uploaded=0
 attempt=1
-while [ "$attempt" -le 3 ]; do
+while [ "$attempt" -le 5 ]; do
+  drop_old
   out=$(gh api --method POST \
           "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$name" \
           -H 'Content-Type: application/octet-stream' \
           --input "$apk" --silent 2>&1) && uploaded=1 && break
   error "upload attempt $attempt failed (uploads.github.com, by release id): $out"
   attempt=$((attempt + 1))
-  sleep 15
+  sleep 20
 done
 
 if [ "$uploaded" -eq 0 ]; then
