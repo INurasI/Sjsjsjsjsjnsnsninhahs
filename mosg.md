@@ -3,7 +3,7 @@
 > Бұл файлды әр жұмыс қадамынан кейін жаңартамыз. Толық техникалық тарих —
 > `PROJECT_MEMORY.md` және `docs/JOURNAL.md`. Осы файл — қысқа, нақты күй.
 
-Соңғы жаңарту: **2026-12-05**, ветка `arena/63b3d552-sjsjsjsjsjnsnsninhahs`
+Соңғы жаңарту: **2026-12-05 (шешімдер қабылданды)**, ветка `arena/63b3d552-sjsjsjsjsjnsnsninhahs`
 (негіз: `fb0b116`).
 
 ---
@@ -81,6 +81,37 @@
 - [ ] CI-да APK-ны жинап, артефакт тексеру (`aapt dump badging`, `.so` тізімі)
 - [ ] Құрылғыда FPS өлшеу (overlay) — пайдаланушы растайды
 
+## 8. Пайдаланушы шешімдері (2026-12-05)
+
+| Сұрақ | Шешім |
+|---|---|
+| OpenGL | **Тек Vulkan.** OpenGL — кейінгі кезең |
+| Экран масштабы | **Рендер пресеттері + FSR** (ds2 үлгісі), 100/85/75% — UI-де |
+| Мақсатты FPS | **Таңдалған FPS-ті тұрақты ұстау.** 30 таңдалса — 30 тұрақты; 60 таңдалса — 60+ мақсат. Барлық телефонда бар ядроларды пайдалану |
+| CI-дағы игра файлдары | Пайдаланушы: «өз еркің». Жол: қазіргі `android-full.yml` (xex URL), Fpl.zip-тен xex бөлу — қосымша қадам |
+
+## 9. Ядроларды пайдалану — дәлелденген тәсілдер
+
+| Порт | Тәсіл |
+|---|---|
+| Dante's Inferno Android (vladector) | Big/Prime ядроларды босату (`ignore_thread_affinities`), Turnip, 60 Hz бекіту + ALLM, Mesa shader cache, асинхронды pipeline — https://github.com/vladector/Dantes-inferno-Android |
+| Lightning Returns Android (Lazaer-YZY/ff13-lr-recomp) | Ойын потоктарын efficiency ядроларынан алып тастау; 30 FPS-те prime ядродан да; спин-ожидания futex-ке ауыстыру; FIFO present; «Smoother 60» — https://github.com/Lazaer-YZY/ff13-lr-recomp |
+| FH2 Recompiled (gabrick75) | Thread pinning опциясы, FPS лимит 30..unlimited, рендер < 1x, adaptive vblank, Turnip — https://github.com/gabrick75/fh2-recompiled |
+| GTA V Android issue #88 (andrewnakas) | Кіші ядроларды `cpuinfo_max_freq` бойынша анықтау (n/2 жорамалы 3+4+1 SoC-та жұмыс істемейді). Өлшенген: 18–25 → 30 FPS — https://github.com/andrewnakas/gtav-recomp/issues/88 |
+| Android docs (ADPF) | Қолмен affinity орнына Performance Hint API ұсынылады — https://developer.android.com/android-performance-analyzer/analyze/thread-sched |
+
+**Жоспар:** 1) ядро детекциясы (`cpuinfo_max_freq`), 2) ойын потоктарын тек
+үлкен ядроларға (30 FPS-те — prime-дан да алып), 3) 30 FPS үшін тұрақты кап + FIFO,
+4) 60 FPS үшін prime+big, 5) өлшеу overlay арқылы.
+
+## 10. Келесі қадам (жүйелі)
+
+- [ ] SDK: render preset (720/540/432) + FSR cvar — ең үлкен жұмыс
+- [ ] Ядро детекциясы + thread affinity (native/src)
+- [ ] FPS кап 30/60 (FIFO/vsync) — лаунчерде
+- [ ] Turnip (adrenotools) — Adreno
+- [ ] CI: smoke-та компиляция тексеру, full-та xex URL
+
 ## 6. Жадыда сақтау ережесі
 
 - Әр жұмыс қадамынан кейін осы файлды жаңартамыз: тапсырма, тексерілген күй,
@@ -94,3 +125,4 @@
 - **2026-12-05** — mosg.md құрылды. Drive `Fpl.zip` тексерілді. FPS тәсілдері
   сараланды (6 порт). Vulkan-only және render-scale шектеулері анықталды.
   Ашық шешімдер пайдаланушыға ұсынылды.
+- **2026-12-05 (2)** — Пайдаланушы шешімдері жазылды. Ядроларды пайдалану бойынша дәлелдер қосылды.
