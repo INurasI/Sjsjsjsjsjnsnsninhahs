@@ -43,9 +43,14 @@ target_include_directories(test_full_frame PRIVATE ../src)
 add_executable(test_gpu_classify test_gpu_classify.cpp)
 target_include_directories(test_gpu_classify PRIVATE ../src)
 
+# The vendor presets: present mode, vertical blank wait, texture cache.
+add_executable(test_profiles test_profiles.cpp)
+target_include_directories(test_profiles PRIVATE ../src)
+
 enable_testing()
 add_test(NAME settings COMMAND test_settings)
 add_test(NAME frame_limiter COMMAND test_frame_limiter)
 add_test(NAME frame_budget COMMAND test_frame_budget)
 add_test(NAME full_frame COMMAND test_full_frame)
 add_test(NAME gpu_classify COMMAND test_gpu_classify)
+add_test(NAME profiles COMMAND test_profiles)

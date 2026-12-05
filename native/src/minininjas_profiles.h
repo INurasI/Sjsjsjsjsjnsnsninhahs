@@ -23,6 +23,43 @@
 
 namespace minininjas::profiles {
 
+// What a profile asks the SDK for.
+struct Preset {
+  // Mailbox is triple buffering: the guest renders into a back buffer and
+  // the display takes it when it is ready. Mali does not implement it at
+  // all, and on Adreno it is not worth the risk.
+  bool mailbox;
+  // Relaxed FIFO is FIFO with a shorter wait. Strict FIFO is safer on the
+  // drivers that mis-predict the vertical blank.
+  bool fifo_relaxed;
+  // Megabytes of texture cache the GPU may keep.
+  int cache_soft_mb;
+  int cache_hard_mb;
+};
+
+// The preset for a profile name. "generic" keeps the SDK's own defaults,
+// which are tuned for a desktop GPU with plenty of memory.
+inline Preset PresetFor(const std::string& profile) {
+  if (profile == "adreno") {
+    // Adreno: FIFO with a relaxed wait. Mailbox is not offered by the
+    // driver, so asking for it only makes the presenter try and fall back.
+    return Preset{false, true, 384, 768};
+  }
+  if (profile == "mali") {
+    // Mali: FIFO with a relaxed wait, and a smaller texture cache: a phone
+    // with a Mali-G57 has 2-3 GB of RAM in total, and the SDK's 768 MB hard
+    // limit can ask for more than the system will give.
+    return Preset{false, true, 160, 320};
+  }
+  if (profile == "helio") {
+    // HiSilicon: strict FIFO. The vertical blank handling in these drivers
+    // is the least predictable of the three, and a relaxed wait shows up as
+    // an uneven frame time.
+    return Preset{false, false, 160, 320};
+  }
+  return Preset{true, true, 384, 768};
+}
+
 // The profile actually used: the one the player picked, or the detected one
 // when the player picked "auto".
 std::string Effective(const settings::Settings& settings);
