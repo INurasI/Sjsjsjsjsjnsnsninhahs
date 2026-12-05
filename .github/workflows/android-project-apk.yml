@@ -171,6 +171,14 @@ jobs:
                 android/app/src/main/java/com/minininjas/android/*.java \
                 "$SDL_JAVA"/org/libsdl/app/*.java 2>&1 | tee /tmp/javac.log
           status=${PIPESTATUS[0]}
+          # The job summary is readable through the API even when the log
+          # blob host is not, so the compiler's output goes there as well.
+          {
+            echo '### javac'
+            echo '```'
+            cat /tmp/javac.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -ne 0 ]; then
             # The Actions log is served from a blob host some clients cannot
             # reach, so the compiler's own words are posted as annotations.

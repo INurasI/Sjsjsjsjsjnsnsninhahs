@@ -19,6 +19,9 @@ on:
       - '.github/workflows/android-java-check.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: android-java-check-${{ github.ref }}
   cancel-in-progress: true
@@ -97,6 +100,14 @@ jobs:
                 android/app/src/main/java/com/minininjas/android/*.java \
                 "$SDL_JAVA"/org/libsdl/app/*.java 2>&1 | tee /tmp/javac.log
           status=${PIPESTATUS[0]}
+          # The job summary is readable through the API even when the log
+          # blob host is not, so the compiler's output goes there as well.
+          {
+            echo '### javac'
+            echo '```'
+            cat /tmp/javac.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -ne 0 ]; then
             grep -E "error:" /tmp/javac.log | head -n 30 | cut -c1-380 \
               | while IFS= read -r line; do echo "::error title=javac::$line"; done
