@@ -224,8 +224,9 @@ final class TouchControlsView extends View {
         // The menu button: top right, below the right shoulder, so it cannot
         // be hit by accident while the right thumb plays.
         final float menuSize = unit * 0.075f;
-        final float menuTop = inset + mShoulderHeight + dp(10f);
-        mMenuButton.set(w - inset - menuSize, menuTop, w - inset, menuTop + menuSize);
+        final float menuTop = shoulderInset + mShoulderHeight + dp(10f);
+        mMenuButton.set(w - shoulderInset - menuSize, menuTop, w - shoulderInset,
+                menuTop + menuSize);
 
         // The menu panel: centred, three rows.
         final float panelW = unit * 0.38f;

@@ -130,8 +130,8 @@ public class SettingsActivity extends Activity {
         save.setOnClickListener(v -> {
             if (!Settings.save(this)) {
                 Log.e(TAG, "could not write the settings file");
-                new android.widget.Toast(this, R.string.settings_save_failed)
-                        .show();
+                android.widget.Toast.makeText(this, R.string.settings_save_failed,
+                        android.widget.Toast.LENGTH_SHORT).show();
                 return;
             }
             finish();

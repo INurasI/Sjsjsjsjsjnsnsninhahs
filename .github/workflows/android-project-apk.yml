@@ -154,7 +154,7 @@ jobs:
             echo 'package com.minininjas.android;'
             echo 'public final class R {'
             echo '  public static final class string {'
-            for name in $(grep -o 'name="[a-z_]*"' android/app/src/main/res/values/strings.xml \
+            for name in $(grep -o 'name="[A-Za-z0-9_]*"' android/app/src/main/res/values/strings.xml \
                           | sed 's/name="//;s/"//'); do
               echo "    public static final int $name = 0;"
             done
