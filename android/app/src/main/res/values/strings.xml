@@ -22,4 +22,7 @@
     <string name="xex_not_found">default.xex was not found in the selected folder.</string>
     <string name="xex_wrong_revision">default.xex is not the supported revision (Title ID 534307E4).</string>
     <string name="controller_hint">A Bluetooth or USB gamepad is recommended.</string>
+    <string name="share_logs">Send logs (for bug reports)</string>
+    <string name="no_logs">No log files yet. Start the game once first.</string>
+    <string name="log_location">Logs are saved in: %1$s</string>
 </resources>

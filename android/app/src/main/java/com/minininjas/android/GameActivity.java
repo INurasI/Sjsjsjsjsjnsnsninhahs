@@ -67,6 +67,7 @@ public class GameActivity extends SDLActivity {
         // it here rather than letting SDL do it later also means the app folder
         // is known before the SDK's first filesystem access.
         MiniNinjasNative.load();
+        AppLog.start(this);
 
         File files = getFilesDir();
         if (MiniNinjasNative.isLoaded()) {

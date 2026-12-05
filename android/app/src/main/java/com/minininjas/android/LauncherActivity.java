@@ -1,6 +1,7 @@
 package com.minininjas.android;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -17,6 +18,9 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -42,6 +46,7 @@ public class LauncherActivity extends Activity {
     private ProgressBar progress;
     private Button selectButton;
     private Button selectIsoButton;
+    private Button shareLogsButton;
     private Button playButton;
     private TextView hint;
 
@@ -50,6 +55,7 @@ public class LauncherActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         MiniNinjasNative.load();
+        AppLog.start(this);
         // Must happen before anything in the SDK touches the filesystem.
         if (MiniNinjasNative.isLoaded()) {
             MiniNinjasNative.setAppFolder(getFilesDir().getAbsolutePath());
@@ -100,6 +106,17 @@ public class LauncherActivity extends Activity {
 
         selectIsoButton = button(R.string.select_game_iso, v -> pickGameIso());
         root.addView(selectIsoButton, buttonParams());
+
+        shareLogsButton = button(R.string.share_logs, v -> shareLogs());
+        root.addView(shareLogsButton, buttonParams());
+
+        TextView logLocation = new TextView(this);
+        logLocation.setText(getString(R.string.log_location, AppLog.dir(this).getAbsolutePath()));
+        logLocation.setTextColor(0xFF808080);
+        logLocation.setTextSize(12);
+        logLocation.setGravity(Gravity.CENTER);
+        logLocation.setPadding(0, dp(12), 0, 0);
+        root.addView(logLocation);
 
         playButton = button(R.string.play, v -> startGame());
         root.addView(playButton, buttonParams());
@@ -309,6 +326,34 @@ public class LauncherActivity extends Activity {
                 return getString(R.string.import_failed,
                         check.detail != null ? check.detail : "?");
         }
+    }
+
+    /** Sends every log file in files/logs through the system share sheet. */
+    private void shareLogs() {
+        ArrayList<Uri> uris = new ArrayList<>();
+        File[] files = AppLog.dir(this).listFiles();
+        if (files != null) {
+            Arrays.sort(files);
+            for (File f : files) {
+                if (f.isFile() && (f.getName().endsWith(".txt") || f.getName().endsWith(".log"))) {
+                    uris.add(LogFileProvider.uriFor(this, f.getName()));
+                }
+            }
+        }
+        if (uris.isEmpty()) {
+            status.setText(R.string.no_logs);
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
+        intent.setType("text/plain");
+        intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        ClipData clip = ClipData.newRawUri("logs", uris.get(0));
+        for (int i = 1; i < uris.size(); i++) {
+            clip.addItem(new ClipData.Item(uris.get(i)));
+        }
+        intent.setClipData(clip);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(intent, getString(R.string.share_logs)));
     }
 
     private void startGame() {

@@ -45,6 +45,9 @@ final class MiniNinjasNative {
     /** Tells the SDK where it may write logs, caches and saves. */
     static native void setAppFolder(String path);
 
+    /** Writes native crash details to {@code dir}/native_crash.txt. */
+    static native void installCrashLog(String dir);
+
     /** Points the runtime at the imported game tree ({@code <files>/game}). */
     static native void setGameRoot(String path);
 
