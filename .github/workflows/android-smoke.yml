@@ -179,13 +179,31 @@ jobs:
       - name: Verify the APK
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
-          test -f "$APK"
+          if [ ! -f "$APK" ]; then
+            echo "::error title=apk::no APK at $APK"
+            find android/app/build/outputs -name '*.apk' 2>/dev/null || true
+            exit 1
+          fi
           unzip -l "$APK" | tee apk-contents.txt
-          # libmain.so is the game, libSDL3.so is the window, and the GPU
-          # plugin must be a separate .so the loader can dlopen by name.
-          grep -q 'lib/arm64-v8a/libmain.so' apk-contents.txt
-          grep -q 'lib/arm64-v8a/libSDL3.so' apk-contents.txt
           ls -lh "$APK"
+          # What has to be inside: the game, SDL, the GPU plugin the loader
+          # dlopens by name, and the C++ runtime the rest of them link.
+          missing=""
+          for entry in lib/arm64-v8a/libmain.so \
+                       lib/arm64-v8a/libSDL3.so \
+                       lib/arm64-v8a/librexgpu-xenos.so \
+                       lib/arm64-v8a/libc++_shared.so; do
+            if grep -q "$entry" apk-contents.txt; then
+              echo "present: $entry"
+            else
+              missing="$missing $entry"
+              echo "::error title=apk::missing $entry"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=apk::APK is missing:$missing"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
