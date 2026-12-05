@@ -143,7 +143,6 @@ jobs:
             } >> game-report.txt
           done
           echo '```' >> game-report.txt
-          fi
 
           cat game-report.txt
           # The comment comes back through the API, the log does not.
