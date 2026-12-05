@@ -66,4 +66,17 @@ set(REXKERNEL_SOURCES
 list(TRANSFORM REXKERNEL_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
 target_sources(rexruntime PRIVATE ${REXKERNEL_SOURCES})
 
-target_link_libraries(rexruntime PRIVATE o1heap rexcore rexfilesystem rexui rexaudio rexinput imgui)
+target_link_libraries(rexruntime PRIVATE o1heap rexcore rexfilesystem rexui rexaudio rexinput)
+
+# PARCHE LOCAL - Mini Ninjas: imgui has to be PUBLIC here. The kernel contains
+# xam/xam_ui.cpp, which includes rex/ui/imgui_drawer.h, which includes
+# rex/ui/style.h, which uses ImVec4 -- so the library cannot compile without
+# <imgui.h> on its include path. With imgui PRIVATE it only got the search path
+# through rexui, which links imgui itself, and CMake does not propagate include
+# directories through PRIVATE dependencies. The result was
+#   rex/ui/style.h:18:10: fatal error: 'imgui.h' file not found
+# for any target that compiled a rexruntime source before anything else had
+# added the path. Making it PUBLIC is the accurate statement of the dependency:
+# the header really is needed to build, and consumers that include rex_app.h
+# need it too.
+target_link_libraries(rexruntime PUBLIC imgui)

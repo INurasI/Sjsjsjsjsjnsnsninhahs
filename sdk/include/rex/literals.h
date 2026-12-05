@@ -11,6 +11,9 @@
 
 #pragma once
 
+// size_t is used by the operators below and was only available when another
+// header happened to include <cstddef> first.
+#include <cstddef>
 #include <cstdint>
 
 namespace rex::literals {

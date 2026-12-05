@@ -9,6 +9,11 @@
  *              See LICENSE file in the project root for full license text.
  */
 #pragma once
+// <cstddef> is required, not implied: the declaration below uses size_t and
+// this header does not include anything that is guaranteed to define it. It
+// compiled only when another header happened to be included first, and failed
+// on its own with "'size_t' has not been declared".
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 

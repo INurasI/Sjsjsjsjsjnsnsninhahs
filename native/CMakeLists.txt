@@ -200,6 +200,20 @@ rexglue_configure_target(main GPU_PLUGINS xenos)
 # GLESv3, android) come through with it.
 target_link_libraries(main PRIVATE rex::runtime)
 
+# rexruntime links rexui PRIVATE, so rexui's own dependencies do not propagate
+# their include directories. Two of those are needed just to parse headers:
+#   rex/ui/style.h        -> <imgui.h>          (also used directly by the FPS counter)
+#   rex/ui/renderdoc_api.h -> <renderdoc_app.h>
+# Both fail the same way:
+#   sdk/include/rex/ui/style.h:18:10: fatal error: 'imgui.h' file not found
+# Listing them explicitly states the dependency instead of discovering it one
+# failed CI run at a time.
+foreach(_rex_header_dep imgui renderdoc)
+  if(TARGET ${_rex_header_dep})
+    target_link_libraries(main PRIVATE ${_rex_header_dep})
+  endif()
+endforeach()
+
 # Android 15+ runs on 16 KiB pages: every loadable segment has to be aligned so
 # the loader does not refuse the library.
 target_link_options(main PRIVATE "-Wl,-z,max-page-size=16384")
