@@ -117,17 +117,10 @@ class MiniNinjasApp : public rex::ReXApp {
                 minininjas::profiles::Effective(settings), minininjas::gpu::Describe());
 
     // The frame budget the system should plan for. Without a limit the game
-    // is allowed to run as fast as it can, so the budget is a normal frame
-    // (60 Hz); a limit of 30 asks for twice as much time per frame, which is
+    // is allowed to run as fast as it can, so the budget is one display
+    // refresh; a limit of 30 asks for twice as much time per frame, which is
     // what the system needs to hear to keep the big cores awake.
-    if (settings.performance_hint) {
-      const int64_t target = settings.fps_limit > 0
-                                 ? 1'000'000'000LL / settings.fps_limit
-                                 : 1'000'000'000LL / 60;
-      minininjas::hint::SetTargetFrameNanos(target);
-    } else {
-      minininjas::hint::SetTargetFrameNanos(0);
-    }
+    minininjas::hint::Configure(settings.performance_hint, settings.fps_limit);
 
     // Name the GPU plugin before ReXApp's own LoadGpuPlugin() runs: it reads
     // config.gpu_plugin right after this call. ReXApp only loads a plugin when

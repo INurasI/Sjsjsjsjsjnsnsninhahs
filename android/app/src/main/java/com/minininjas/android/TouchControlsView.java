@@ -161,6 +161,23 @@ final class TouchControlsView extends View {
         mMenuLimitIndex = limit == 30 ? 1 : (limit == 60 ? 2 : 0);
     }
 
+    /**
+     * Opens or closes the menu.
+     *
+     * <p>Returns true when the menu is now open. The hardware back button
+     * uses this: the first press opens the menu, the next one leaves the
+     * game. A game that closes on the first accidental press is a game the
+     * player stops trusting.
+     */
+    boolean toggleMenu() {
+        if (getVisibility() != View.VISIBLE) {
+            return false;
+        }
+        mMenuOpen = !mMenuOpen;
+        invalidate();
+        return mMenuOpen;
+    }
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);

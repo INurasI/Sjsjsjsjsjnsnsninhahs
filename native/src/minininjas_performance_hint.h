@@ -27,9 +27,20 @@
 
 namespace minininjas::hint {
 
-// The frame budget the system should plan for, in nanoseconds. 0 means "do
-// not hint" (the setting is off). Called once the settings are known.
-void SetTargetFrameNanos(int64_t nanos);
+// Turns the hint on or off and tells it what frame rate the player asked
+// for.
+//
+//   enabled == false  the hint stops reporting and stays quiet. The session
+//                     is kept (the NDK has no way to destroy one) but no
+//                     frame is reported and nothing is logged again, so the
+//                     toggle is clean in both directions.
+//   fps_limit == 0    the game is not limited, so the budget is one display
+//                     refresh: the rate the system asks for itself.
+//   fps_limit  > 0    the budget is one frame of that rate.
+//
+// Called when the settings are known and again whenever the player changes
+// the hint or the frame limit while the game runs.
+void Configure(bool enabled, int fps_limit);
 
 // Registers a thread that carries the frame's work. The guest's main thread
 // is registered by the app when the module is launched; the thread that

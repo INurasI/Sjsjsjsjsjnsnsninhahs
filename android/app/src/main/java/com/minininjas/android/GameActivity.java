@@ -110,6 +110,18 @@ public class GameActivity extends SDLActivity {
     }
 
     /**
+     * The hardware back button opens the in-game menu instead of closing the
+     * game on the first press. A second press, with the menu open, leaves.
+     */
+    @Override
+    public void onBackPressed() {
+        if (mTouchControls != null && mTouchControls.toggleMenu()) {
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    /**
      * Asks the window for the display mode with the highest refresh rate.
      *
      * <p>Android picks the mode by itself, and on many phones that is not the

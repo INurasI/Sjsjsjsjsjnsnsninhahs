@@ -206,13 +206,11 @@ JNIEXPORT jboolean JNICALL Java_com_minininjas_android_MiniNinjasNative_setSetti
   const auto settings = minininjas::settings::Current();
   minininjas::limiter::SetLimit(settings.fps_limit);
   minininjas::ui::SetFpsCounterVisible(settings.fps_counter);
-  if (name == "performance_hint") {
-    const int64_t target = !settings.performance_hint
-                               ? 0
-                               : (settings.fps_limit > 0
-                                      ? 1'000'000'000LL / settings.fps_limit
-                                      : 1'000'000'000LL / 60);
-    minininjas::hint::SetTargetFrameNanos(target);
+  if (name == "performance_hint" || name == "fps_limit") {
+    // The budget depends on both: a limit of 30 asks the system for twice
+    // the time per frame, and the hint can be turned off while the game
+    // runs.
+    minininjas::hint::Configure(settings.performance_hint, settings.fps_limit);
   }
   return JNI_TRUE;
 }
@@ -229,7 +227,10 @@ JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setFpsLimit(
                                                                                   jclass,
                                                                                   jint fps) {
   minininjas::settings::SetKey("fps_limit", std::to_string(fps));
-  minininjas::limiter::SetLimit(minininjas::settings::Current().fps_limit);
+  const auto settings = minininjas::settings::Current();
+  minininjas::limiter::SetLimit(settings.fps_limit);
+  // The frame budget the system plans for follows the limit.
+  minininjas::hint::Configure(settings.performance_hint, settings.fps_limit);
 }
 
 JNIEXPORT jint JNICALL Java_com_minininjas_android_MiniNinjasNative_getFpsLimit(JNIEnv*,

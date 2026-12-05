@@ -33,6 +33,7 @@ int64_t Ticks() {
 
 extern "C" void rex_guest_frame_presented_hook() {
   static int64_t previous = 0;
+  static int64_t previous_wait = 0;
   const int64_t now = Ticks();
   const int64_t interval = previous != 0 ? now - previous : 0;
   previous = now;
@@ -40,8 +41,10 @@ extern "C" void rex_guest_frame_presented_hook() {
   minininjas::gamepad::UpdateFrameClock();
 
   // The limiter's wait is the port's own doing, not the game's work, so it
-  // comes off the total before the frame is reported to the system.
-  const int64_t waited = minininjas::limiter::WaitForFrame();
-  const int64_t work = interval > waited ? interval - waited : 0;
+  // comes off the total before the frame is reported to the system. The wait
+  // that has to come off is the one from the *previous* frame: that is the
+  // time between the two hooks that was spent sleeping rather than working.
+  const int64_t work = interval > previous_wait ? interval - previous_wait : 0;
+  previous_wait = minininjas::limiter::WaitForFrame();
   minininjas::hint::ReportFrame(work);
 }
