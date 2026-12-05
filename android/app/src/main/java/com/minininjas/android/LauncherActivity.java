@@ -41,6 +41,7 @@ public class LauncherActivity extends Activity {
     private ProgressBar progress;
     private Button selectButton;
     private Button playButton;
+    private Button settingsButton;
     private TextView hint;
 
     @Override
@@ -51,7 +52,10 @@ public class LauncherActivity extends Activity {
         // Must happen before anything in the SDK touches the filesystem.
         if (MiniNinjasNative.isLoaded()) {
             MiniNinjasNative.setAppFolder(getFilesDir().getAbsolutePath());
+            // The port reads its settings from the app's private directory.
+            MiniNinjasNative.setSettingsDirectory(getFilesDir().getAbsolutePath());
         }
+        Settings.load(this);
 
         buildUi();
         refreshState();
@@ -98,6 +102,9 @@ public class LauncherActivity extends Activity {
 
         playButton = button(R.string.play, v -> startGame());
         root.addView(playButton, buttonParams());
+
+        settingsButton = button(R.string.settings, v -> openSettings());
+        root.addView(settingsButton, buttonParams());
 
         hint = new TextView(this);
         hint.setText(R.string.controller_hint);
@@ -262,8 +269,19 @@ public class LauncherActivity extends Activity {
     }
 
     private void startGame() {
+        // The port reads its settings from this file when the game starts,
+        // so what the settings screen wrote has to be on disk before the
+        // game starts, not after.
+        Settings.load(this);
+        if (!Settings.save(this)) {
+            Log.w(TAG, "could not write the settings file; the game starts with its defaults");
+        }
         GameActivity.configure(GameData.gameRoot(this).getAbsolutePath());
         startActivity(new Intent(this, GameActivity.class));
+    }
+
+    private void openSettings() {
+        startActivity(new Intent(this, SettingsActivity.class));
     }
 
     private void logBuildModeOnce() {

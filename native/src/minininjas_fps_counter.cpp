@@ -7,11 +7,21 @@
 #include "minininjas_gamepad.h"
 
 namespace minininjas::ui {
+namespace {
+// The dialog instance belongs to the drawer, which owns it and deletes it
+// when it closes. Nothing outside the app has a pointer to it, so the
+// visibility lives here where the JNI bridge can reach it.
+std::atomic<bool> g_visible{true};
+}  // namespace
+
+void SetFpsCounterVisible(bool visible) { g_visible.store(visible, std::memory_order_relaxed); }
+
+bool FpsCounterVisible() { return g_visible.load(std::memory_order_relaxed); }
 
 FpsCounter::FpsCounter(rex::ui::ImGuiDrawer* drawer) : rex::ui::ImGuiDialog(drawer) {}
 
 void FpsCounter::OnDraw(ImGuiIO& io) {
-  if (!visible_.load(std::memory_order_relaxed)) {
+  if (!FpsCounterVisible()) {
     return;
   }
 

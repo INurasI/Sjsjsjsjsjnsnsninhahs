@@ -84,6 +84,17 @@ final class TouchControlsView extends View {
 
     private boolean mShowFps = true;
     private long mLastFpsSampleNs;
+
+    // The in-game menu. It holds the two settings that can change while the
+    // game runs: the frame rate limit and the counter. The rest of the
+    // settings need a restart and live in the launcher's settings screen.
+    private boolean mMenuOpen = false;
+    private int mMenuLimitIndex = 0;
+    private final RectF mMenuButton = new RectF();
+    private final RectF mMenuPanel = new RectF();
+    private final RectF mMenuRowFps = new RectF();
+    private final RectF mMenuRowLimit = new RectF();
+    private final RectF mMenuRowClose = new RectF();
     private int mLastFpsX10;
     private long mFramesAtSample;
     private float mSmoothedFps = -1f;
@@ -143,6 +154,11 @@ final class TouchControlsView extends View {
     void setShowFps(boolean show) {
         mShowFps = show;
         invalidate();
+    }
+
+    /** Puts the menu's frame rate row on the value that is in effect. */
+    void setFpsLimit(int limit) {
+        mMenuLimitIndex = limit == 30 ? 1 : (limit == 60 ? 2 : 0);
     }
 
     @Override
@@ -205,6 +221,23 @@ final class TouchControlsView extends View {
         mTriggerRight.set(mRightShoulder.left, mRightShoulder.top - mShoulderHeight - dp(4f),
                 mRightShoulder.right, mRightShoulder.top - dp(4f));
 
+        // The menu button: top right, below the right shoulder, so it cannot
+        // be hit by accident while the right thumb plays.
+        final float menuSize = unit * 0.075f;
+        final float menuTop = inset + mShoulderHeight + dp(10f);
+        mMenuButton.set(w - inset - menuSize, menuTop, w - inset, menuTop + menuSize);
+
+        // The menu panel: centred, three rows.
+        final float panelW = unit * 0.38f;
+        final float rowH = unit * 0.08f;
+        final float panelH = rowH * 3f;
+        final float panelLeft = (w - panelW) / 2f;
+        final float panelTop = (h - panelH) / 2f;
+        mMenuPanel.set(panelLeft, panelTop, panelLeft + panelW, panelTop + panelH);
+        mMenuRowFps.set(panelLeft, panelTop, panelLeft + panelW, panelTop + rowH);
+        mMenuRowLimit.set(panelLeft, panelTop + rowH, panelLeft + panelW, panelTop + rowH * 2f);
+        mMenuRowClose.set(panelLeft, panelTop + rowH * 2f, panelLeft + panelW, panelTop + panelH);
+
         // Start/back live in the middle, out of the way of the sticks.
         final float navW = unit * 0.07f;
         final float navH = unit * 0.035f;
@@ -240,6 +273,53 @@ final class TouchControlsView extends View {
         if (mShowFps) {
             drawFps(canvas);
         }
+
+        drawMenu(canvas);
+    }
+
+    /**
+     * Draws the menu button, and the menu itself when it is open.
+     *
+     * <p>The menu is drawn here rather than in ImGui because ImGui's windows
+     * cannot be operated on this port: the SDK's SDL input driver does not
+     * forward finger events to the window's touch listeners, so an ImGui
+     * button would be visible and dead. The Java layer owns the touches, so
+     * the menu belongs here.
+     */
+    private void drawMenu(Canvas canvas) {
+        mFill.setColor(Color.argb(70, 255, 255, 255));
+        canvas.drawRoundRect(mMenuButton, dp(6f), dp(6f), mFill);
+        canvas.drawRoundRect(mMenuButton, dp(6f), dp(6f), mStroke);
+        mText.setTextSize(mMenuButton.height() * 0.38f);
+        mText.setTextAlign(Paint.Align.CENTER);
+        mText.setColor(Color.argb(210, 255, 255, 255));
+        canvas.drawText("MENU", mMenuButton.centerX(),
+                mMenuButton.centerY() + mMenuButton.height() * 0.14f, mText);
+
+        if (!mMenuOpen) {
+            return;
+        }
+
+        mFill.setColor(Color.argb(210, 10, 10, 10));
+        canvas.drawRoundRect(mMenuPanel, dp(10f), dp(10f), mFill);
+        canvas.drawRoundRect(mMenuPanel, dp(10f), dp(10f), mStroke);
+
+        mText.setTextSize(mMenuPanel.height() * 0.16f);
+        mText.setTextAlign(Paint.Align.LEFT);
+        mText.setColor(Color.argb(235, 255, 255, 255));
+
+        final String fpsLabel = mShowFps ? "FPS counter: ON" : "FPS counter: OFF";
+        canvas.drawText(fpsLabel, mMenuPanel.left + dp(12f),
+                mMenuRowFps.centerY() + mText.getTextSize() * 0.36f, mText);
+
+        final String[] limits = {"Unlimited", "30 FPS", "60 FPS"};
+        final String limitLabel = "Frame rate: " + limits[mMenuLimitIndex];
+        canvas.drawText(limitLabel, mMenuPanel.left + dp(12f),
+                mMenuRowLimit.centerY() + mText.getTextSize() * 0.36f, mText);
+
+        mText.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText("Close", mMenuPanel.centerX(),
+                mMenuRowClose.centerY() + mText.getTextSize() * 0.36f, mText);
     }
 
     private void drawStick(Canvas canvas, RectF base, float nx, float ny) {
@@ -407,6 +487,21 @@ final class TouchControlsView extends View {
 
     /** Returns the control id under a point, or 0 for "nothing here". */
     private int hitTest(float x, float y) {
+        // The open menu takes every touch in its own rows; everything else
+        // falls through to the game controls behind it.
+        if (mMenuOpen) {
+            if (mMenuRowFps.contains(x, y)) {
+                return Control.MENU_FPS;
+            }
+            if (mMenuRowLimit.contains(x, y)) {
+                return Control.MENU_LIMIT;
+            }
+            if (mMenuRowClose.contains(x, y)) {
+                return Control.MENU_CLOSE;
+            }
+        } else if (mMenuButton.contains(x, y)) {
+            return Control.MENU;
+        }
         if (distance(x, y, mLeftStickBase.centerX(), mLeftStickBase.centerY()) <= mStickRadius * 1.6f) {
             return Control.LEFT_STICK;
         }
@@ -501,6 +596,36 @@ final class TouchControlsView extends View {
             case Control.START:
                 setBit(BTN_START, active);
                 break;
+            case Control.MENU:
+                // The button opens the menu on release, so a tap that starts
+                // outside it does not open it.
+                if (!active) {
+                    mMenuOpen = true;
+                }
+                return;
+            case Control.MENU_FPS:
+                if (!active) {
+                    mShowFps = !mShowFps;
+                    MiniNinjasNative.setFpsCounterVisible(mShowFps);
+                    Settings.fpsCounter = mShowFps;
+                    Settings.save(getContext());
+                }
+                return;
+            case Control.MENU_LIMIT:
+                if (!active) {
+                    mMenuLimitIndex = (mMenuLimitIndex + 1) % 3;
+                    final int[] limits = {0, 30, 60};
+                    final int limit = limits[mMenuLimitIndex];
+                    MiniNinjasNative.setFpsLimit(limit);
+                    Settings.fpsLimit = limit;
+                    Settings.save(getContext());
+                }
+                return;
+            case Control.MENU_CLOSE:
+                if (!active) {
+                    mMenuOpen = false;
+                }
+                return;
             default:
                 break;
         }
@@ -573,5 +698,10 @@ final class TouchControlsView extends View {
         static final int RT = 33;
         static final int BACK = 40;
         static final int START = 41;
+        // The in-game menu and its rows.
+        static final int MENU = 50;
+        static final int MENU_FPS = 51;
+        static final int MENU_LIMIT = 52;
+        static final int MENU_CLOSE = 53;
     }
 }

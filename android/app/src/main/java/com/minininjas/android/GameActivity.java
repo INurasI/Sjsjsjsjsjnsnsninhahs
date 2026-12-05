@@ -1,10 +1,13 @@
 package com.minininjas.android;
 
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.Display;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.RelativeLayout;
 
 import org.libsdl.app.SDLActivity;
@@ -71,6 +74,7 @@ public class GameActivity extends SDLActivity {
         File files = getFilesDir();
         if (MiniNinjasNative.isLoaded()) {
             MiniNinjasNative.setAppFolder(files.getAbsolutePath());
+            MiniNinjasNative.setSettingsDirectory(files.getAbsolutePath());
 
             String root = sGameRoot;
             if (root == null) {
@@ -89,10 +93,60 @@ public class GameActivity extends SDLActivity {
 
         super.onCreate(savedInstanceState);
 
+        // The screen must not dim while the game runs: a dimmed screen lets
+        // the CPU drop to its idle frequencies, and the next frame takes
+        // seconds instead of milliseconds.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        // Ask for the display's fastest mode. A phone with a 90 or 120 Hz
+        // panel can then show more than 60 frames a second, which is what
+        // the "60+" in the frame rate setting is about.
+        preferFastestDisplayMode();
+
         // SDLActivity builds its RelativeLayout (mLayout) before returning from
         // its own onCreate, so the overlay can be added on top here and receive
         // touches before SDL's surface does.
         installTouchControls();
+    }
+
+    /**
+     * Asks the window for the display mode with the highest refresh rate.
+     *
+     * <p>Android picks the mode by itself, and on many phones that is not the
+     * fastest one: the system prefers a mode that matches what the app asks
+     * for, and an app that says nothing gets the "safe" one. Naming the
+     * fastest mode is the supported way to ask for more than 60 frames a
+     * second on a panel that can do it.
+     */
+    private void preferFastestDisplayMode() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return;
+        }
+        try {
+            final Display display = getWindowManager().getDefaultDisplay();
+            final Display.Mode[] modes = display.getSupportedModes();
+            if (modes == null || modes.length == 0) {
+                return;
+            }
+            Display.Mode best = null;
+            for (Display.Mode mode : modes) {
+                if (best == null || mode.getRefreshRate() > best.getRefreshRate()) {
+                    best = mode;
+                }
+            }
+            if (best == null) {
+                return;
+            }
+            final WindowManager.LayoutParams params = getWindow().getAttributes();
+            params.preferredDisplayModeId = best.getModeId();
+            getWindow().setAttributes(params);
+            Log.i(TAG, "display mode: " + best.getModeId() + " @ "
+                    + best.getRefreshRate() + " Hz");
+        } catch (Exception e) {
+            // A device that does not want to answer is not a reason to stop
+            // the game from starting.
+            Log.w(TAG, "could not ask for the fastest display mode", e);
+        }
     }
 
     /**
@@ -121,6 +175,15 @@ public class GameActivity extends SDLActivity {
         final RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         layout.addView(mTouchControls, params);
+
+        // The player can turn the on-screen pad off in the settings: someone
+        // with a real controller does not want it in the way.
+        Settings.load(this);
+        mTouchControls.setShowFps(Settings.fpsCounter);
+        mTouchControls.setFpsLimit(Settings.fpsLimit);
+        if (!Settings.touchControls) {
+            mTouchControls.setVisibility(View.GONE);
+        }
 
         // Connect after the view exists so the pad is neutral until the first
         // touch, and so a game started without it (smoke build) still reports a

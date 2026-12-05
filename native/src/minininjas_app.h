@@ -28,8 +28,12 @@
 #include <string>
 
 #include "minininjas_fps_counter.h"
+#include "minininjas_frame_limiter.h"
 #include "minininjas_full_frame.h"
 #include "minininjas_gamepad.h"
+#include "minininjas_gpu.h"
+#include "minininjas_profiles.h"
+#include "minininjas_settings.h"
 
 // A smoke build has no generated code: no native hooks and no guest memory to
 // patch. The app still runs, so the launcher and the native stack are
@@ -72,7 +76,7 @@ class MiniNinjasApp : public rex::ReXApp {
     return nullptr;
   }
 
-  void OnPostInitLogging() override { rex::SetAllLevels(spdlog::level::warn); }
+  void OnPostInitLogging() override { rex::SetAllLevels(spdlog::level::info); }
 
   // The overlay and the counter both live for the whole session, so they are
   // created once here rather than toggled by a keybind: a phone has no F3.
@@ -95,6 +99,20 @@ class MiniNinjasApp : public rex::ReXApp {
     minininjas::cpu::EnableWorkerWait(REXCVAR_GET(minininjas_worker_wait));
     minininjas::cpu::local_registers_enabled = REXCVAR_GET(minininjas_local_regs);
 #endif
+
+    // The launcher wrote the settings file before it started the game, so
+    // this is the first moment the port knows what the player asked for.
+    const auto settings = minininjas::settings::Load();
+    minininjas::settings::SetCurrent(settings);
+    minininjas::ui::SetFpsCounterVisible(settings.fps_counter);
+    minininjas::limiter::SetLimit(settings.fps_limit);
+    // The profile has to be applied before the runtime is built: the
+    // presenter picks its present mode when it creates the swapchain, and
+    // the GPU plugin reads the texture cache limits when it is loaded.
+    minininjas::profiles::Apply(settings);
+    REXLOG_INFO("[settings] fps_limit={} render_scale={}% vsync={} profile={} gpu={}",
+                settings.fps_limit, settings.render_scale_pct, settings.vsync ? "on" : "off",
+                minininjas::profiles::Effective(settings), minininjas::gpu::Describe());
 
     // Name the GPU plugin before ReXApp's own LoadGpuPlugin() runs: it reads
     // config.gpu_plugin right after this call. ReXApp only loads a plugin when
@@ -127,20 +145,33 @@ class MiniNinjasApp : public rex::ReXApp {
 #else
     // The render-mode table lives at a fixed guest address. Patching it changes
     // how the game sizes its colour/depth surfaces (one full-frame region
-    // instead of four strips). A different executable revision fails here
-    // instead of silently rendering four squashed quarters.
+    // instead of four strips) and, when the player asked for a lower
+    // resolution, how large those surfaces are. A different executable revision
+    // fails here instead of silently rendering four squashed quarters.
+    const auto percent = minininjas::settings::Current().render_scale_pct;
+    const auto size = minininjas::full_frame::ScaledSize(percent);
     auto* mode =
         runtime()->memory()->TranslateVirtual<uint8_t*>(minininjas::full_frame::kModeAddress);
-    const auto result =
-        minininjas::full_frame::PatchMode({mode, minininjas::full_frame::kModeBytes});
+    const auto result = minininjas::full_frame::PatchMode(
+        {mode, minininjas::full_frame::kModeBytes}, size.width, size.height);
     if (result == minininjas::full_frame::PatchResult::UnexpectedImage) {
+      // The table is not the one this port knows. Writing over it would
+      // corrupt the game's render setup, and a black screen is a much worse
+      // answer than the game's own four-strip layout, so the game is left
+      // alone and runs at its own resolution. This is a warning, not a fatal
+      // error: the player gets a game, and the log says what happened.
+      minininjas::full_frame::SetStatus(
+          "render-mode table not recognised - the game keeps its own layout");
       REXLOG_ERROR(
           "[full-frame] Unsupported render-mode table at 826A3F60; no game data changed");
-      throw std::runtime_error("Mini Ninjas full-frame mode signature mismatch");
+      return;
     }
-    REXLOG_INFO("[full-frame] render mode: {}",
+    minininjas::full_frame::SetStatus("single region, " + std::to_string(size.width) + "x" +
+                                       std::to_string(size.height));
+    REXLOG_INFO("[full-frame] render mode: {} ({}x{})",
                 result == minininjas::full_frame::PatchResult::Applied ? "patched (single region)"
-                                                                       : "already applied");
+                                                                       : "already applied",
+                size.width, size.height);
 #endif
   }
 };

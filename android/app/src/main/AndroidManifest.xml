@@ -54,6 +54,19 @@
         </activity>
 
         <!--
+          The settings screen: frame rate limit, render resolution, GPU
+          profile. It writes a small file into the app's private directory;
+          the native side reads it when the game starts. It is not an entry
+          point - only the launcher is - and it is reached from there.
+        -->
+        <activity
+            android:name=".SettingsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="@string/settings"
+            android:launchMode="singleTop" />
+
+        <!--
           The game itself. SDLActivity owns the SurfaceView, input and audio.
           configChanges is the set SDL requires to keep the native window alive
           across rotations and keyboard changes.

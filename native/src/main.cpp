@@ -19,6 +19,7 @@
 
 #include <cstdlib>
 #include <string>
+#include <thread>
 
 #include <jni.h>
 
@@ -26,7 +27,13 @@
 #include <rex/logging.h>
 
 #include "minininjas_app.h"
+#include "minininjas_fps_counter.h"
+#include "minininjas_frame_limiter.h"
+#include "minininjas_full_frame.h"
 #include "minininjas_gamepad.h"
+#include "minininjas_gpu.h"
+#include "minininjas_profiles.h"
+#include "minininjas_settings.h"
 
 #ifdef MINININJAS_FULL_BUILD
 REXCVAR_DEFINE_BOOL(minininjas_native_ramp, false, "MiniNinjas",
@@ -147,6 +154,83 @@ JNIEXPORT jint JNICALL Java_com_minininjas_android_MiniNinjasNative_lastFrameMsX
 // to notice a stalled game rather than trusting the timing alone.
 JNIEXPORT jlong JNICALL Java_com_minininjas_android_MiniNinjasNative_frameCount(JNIEnv*, jclass) {
   return static_cast<jlong>(minininjas::gamepad::SampleFrameClock().frame_count);
+}
+
+// --- Settings -------------------------------------------------------------
+//
+// The launcher owns the settings screen and writes the settings file; the
+// port reads it at startup. The calls below are the live half of that: the
+// settings screen can change the frame limit and the counter while the game
+// runs, and the game can ask what the current values are.
+
+JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setSettingsDirectory(
+    JNIEnv* env, jclass, jstring path) {
+  minininjas::settings::SetDirectory(minininjas::android::FromJavaString(env, path));
+}
+
+JNIEXPORT jstring JNICALL Java_com_minininjas_android_MiniNinjasNative_getGpuInfo(JNIEnv* env,
+                                                                                    jclass) {
+  const auto description = minininjas::gpu::Describe();
+  return env->NewStringUTF(description.c_str());
+}
+
+// Everything the player may want to know about the port on this device, one
+// line per fact. The settings screen shows it: which GPU was found, how many
+// CPU cores the app may use, what the render-mode patch did, and which
+// settings are in effect. It is the first thing to ask for in a bug report.
+JNIEXPORT jstring JNICALL Java_com_minininjas_android_MiniNinjasNative_getPortStatus(
+    JNIEnv* env, jclass) {
+  const auto settings = minininjas::settings::Current();
+  std::string status;
+  status += "GPU: " + minininjas::gpu::Describe() + "\n";
+  status += "CPU cores: " + std::to_string(std::thread::hardware_concurrency()) + "\n";
+  status += "Profile: " + minininjas::profiles::Effective(settings) + "\n";
+  status += "Render mode: " + minininjas::full_frame::Status() + "\n";
+  status += "Frame limit: " +
+            (settings.fps_limit > 0 ? std::to_string(settings.fps_limit) + " FPS" : "unlimited") +
+            "\n";
+  status += "V-Sync: " + std::string(settings.vsync ? "on" : "off");
+  return env->NewStringUTF(status.c_str());
+}
+
+JNIEXPORT jboolean JNICALL Java_com_minininjas_android_MiniNinjasNative_setSetting(
+    JNIEnv* env, jclass, jstring key, jstring value) {
+  const auto name = minininjas::android::FromJavaString(env, key);
+  const auto text = minininjas::android::FromJavaString(env, value);
+  if (!minininjas::settings::SetKey(name, text)) {
+    return JNI_FALSE;
+  }
+  // Two settings can be applied without restarting the game.
+  const auto settings = minininjas::settings::Current();
+  minininjas::limiter::SetLimit(settings.fps_limit);
+  minininjas::ui::SetFpsCounterVisible(settings.fps_counter);
+  return JNI_TRUE;
+}
+
+JNIEXPORT jstring JNICALL Java_com_minininjas_android_MiniNinjasNative_getSetting(JNIEnv* env,
+                                                                                    jclass,
+                                                                                    jstring key) {
+  const auto name = minininjas::android::FromJavaString(env, key);
+  const auto value = minininjas::settings::GetKey(name);
+  return env->NewStringUTF(value.c_str());
+}
+
+JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setFpsLimit(JNIEnv*,
+                                                                                  jclass,
+                                                                                  jint fps) {
+  minininjas::settings::SetKey("fps_limit", std::to_string(fps));
+  minininjas::limiter::SetLimit(minininjas::settings::Current().fps_limit);
+}
+
+JNIEXPORT jint JNICALL Java_com_minininjas_android_MiniNinjasNative_getFpsLimit(JNIEnv*,
+                                                                                 jclass) {
+  return static_cast<jint>(minininjas::limiter::Limit());
+}
+
+JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setFpsCounterVisible(
+    JNIEnv*, jclass, jboolean visible) {
+  minininjas::settings::SetKey("fps_counter", visible == JNI_TRUE ? "true" : "false");
+  minininjas::ui::SetFpsCounterVisible(visible == JNI_TRUE);
 }
 
 }  // extern "C"

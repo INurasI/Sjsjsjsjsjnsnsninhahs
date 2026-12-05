@@ -1,62 +1,33 @@
+// Frame rate limiter.
+//
+// The game decides how fast it produces frames; the port decides how many of
+// them are shown. On a phone that matters twice: a 30 fps cap on a 120 Hz
+// panel saves the battery the compositor would otherwise spend on frames
+// nobody sees, and a cap keeps the game from fighting the display's own
+// pacing, which shows up as uneven frame times.
+//
+// The limiter is called from the guest's present path, right after the guest
+// swapped its frame and before the presenter puts it on screen. Sleeping
+// there delays the whole guest, so the game slows down instead of the
+// picture stuttering.
+//
+// This replaces an earlier header-only class of the same name that nothing
+// included: the file existed as a "ready made solution" and was never
+// connected to anything, so the port had no frame limit at all.
+
 #pragma once
 
-// СТАТУС: не подключён к сборке (2026-12-05).
-// Файл рабочий и самодостаточный, но ни один .cpp его не включает: в текущем
-// порте кадры ограничивает SDL/Vulkan present, а не этот класс. Оставлен как
-// готовое решение, если понадобится ограничитель FPS поверх guest Swap.
-// При подключении: добавить .cpp с инстанцированием и вызвать Start/Wait.
+namespace minininjas::limiter {
 
-#include <chrono>
-#include <condition_variable>
-#include <cstdint>
-#include <mutex>
+// Frames per second the port is allowed to present. 0 means "as fast as the
+// device manages", which is the default: the display's own pacing decides.
+void SetLimit(int fps);
 
-namespace minininjas {
+// The limit currently in effect.
+int Limit();
 
-// Called once per guest Swap, outside renderer and guest locks. The GPU ring
-// waits; guest time and the independent 60 Hz vblank thread keep running.
-class FrameLimiter {
- public:
-  bool Start(int32_t fps) {
-    std::lock_guard lock(mutex_);
-    const bool valid = fps >= 0 && fps <= 240;
-    interval_ = valid && fps ? std::chrono::nanoseconds((1'000'000'000LL + fps - 1) / fps)
-                            : std::chrono::nanoseconds::zero();
-    stopped_ = false;
-    have_frame_ = false;
-    return valid;
-  }
+// Called once per presented guest frame, on the thread that produced it.
+// Blocks until the next frame is allowed to be shown.
+void WaitForFrame();
 
-  // False means shutdown interrupted the wait: do not present another frame.
-  bool Wait() {
-    std::unique_lock lock(mutex_);
-    if (stopped_) return false;
-    if (interval_ == std::chrono::nanoseconds::zero()) return true;
-    if (have_frame_ && cv_.wait_until(lock, last_frame_ + interval_, [this] { return stopped_; }))
-      return false;
-    // Base the next deadline on the actual frame, not an old deadline. Loading
-    // stalls and late wakeups must not cause a burst of catch-up frames.
-    last_frame_ = Clock::now();
-    have_frame_ = true;
-    return true;
-  }
-
-  void Stop() {
-    {
-      std::lock_guard lock(mutex_);
-      stopped_ = true;
-    }
-    cv_.notify_all();
-  }
-
- private:
-  using Clock = std::chrono::steady_clock;
-  std::mutex mutex_;
-  std::condition_variable cv_;
-  std::chrono::nanoseconds interval_{};
-  Clock::time_point last_frame_{};
-  bool have_frame_ = false;
-  bool stopped_ = true;
-};
-
-}  // namespace minininjas
+}  // namespace minininjas::limiter

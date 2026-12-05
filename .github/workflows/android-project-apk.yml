@@ -1,0 +1,425 @@
+name: Android project APK (game from Drive)
+
+# Builds a *playable* APK: runs ReXGlue codegen for the real executable, then
+# compiles the translated game and packages it.
+#
+# Mini Ninjas is copyrighted and this repository ships no game data, so the
+# executable has to be supplied by whoever runs the workflow. Never commit it
+# and never upload it as an artifact: a generated/ tree is derived from it and
+# is equally off-limits (see .gitignore).
+#
+# The executable must be:
+#   default.xex, 7 712 768 bytes,
+#   SHA-256 2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6
+#
+# Typical use: upload it to your own private storage, then run this workflow
+# from the Actions tab with the direct-download URL.
+
+on:
+  push:
+    branches: [arena/099eaca3-sjsjsjsjsjnsnsninhahs]
+    paths:
+      - 'native/**'
+      - 'android/**'
+      - 'sdk/**'
+      - 'scripts/**'
+      - 'tools/**'
+      - '.github/workflows/android-project-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-full-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NDK_VERSION: '27.2.12479018'
+  CMAKE_VERSION: '3.30.5'
+
+jobs:
+  assemble:
+    name: Recompile and package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache third-party sources
+        id: thirdparty
+        uses: actions/cache@v4
+        with:
+          path: sdk/thirdparty
+          key: thirdparty-${{ runner.os }}-${{ hashFiles('tools/fetch_thirdparty.py') }}
+
+      - name: Fetch third-party sources
+        if: steps.thirdparty.outputs.cache-hit != 'true'
+        run: python3 tools/fetch_thirdparty.py
+
+      # Downloaded to the ignored game/ directory and removed at the end of the
+      # job. It is never part of the repository and never an artifact.
+      # The game archive is the user's own Fpl.zip from Google Drive. It is
+      # downloaded into the ignored game/ directory and deleted at the end of
+      # the job. Nothing from it is committed.
+      - name: Download the game archive from Drive
+        env:
+          DRIVE_ID: '1SCekbUyKfGqfaLwKLmWJiv-EvT2H2EEW'
+          XEX_SHA256: '2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6'
+        run: |
+          mkdir -p game
+          ok=0
+          # 1) gdown handles Drive's confirmation pages.
+          pip install -q gdown && gdown --id "$DRIVE_ID" -O game/Fpl.zip && ok=1 || true
+          # 2) Fallback: the direct usercontent endpoint with confirm=t.
+          if [ "$ok" -ne 1 ] || ! file -b game/Fpl.zip | grep -qi zip; then
+            curl -fSL --max-time 300 -o game/Fpl.zip \
+              "https://drive.usercontent.google.com/download?id=$DRIVE_ID&export=download&confirm=t" || true
+          fi
+          if ! file -b game/Fpl.zip 2>/dev/null | grep -qi zip; then
+            echo "::error title=drive::no zip from Drive; first bytes:"
+            head -c 300 game/Fpl.zip 2>/dev/null | tr -cd '[:print:]\n' | head -5 | sed 's/^/::error title=drive::/'
+            exit 1
+          fi
+          ls -l game/Fpl.zip
+          unzip -l game/Fpl.zip | tail -3
+          unzip -q -o game/Fpl.zip -d game/extracted
+          xex=$(find game/extracted -name 'default.xex' -type f | head -n 1)
+          if [ -z "$xex" ]; then
+            echo "::error title=drive::default.xex not found inside Fpl.zip"
+            exit 1
+          fi
+          mv "$xex" game/default.xex
+          actual=$(sha256sum game/default.xex | cut -d' ' -f1)
+          if [ "$actual" != "$XEX_SHA256" ]; then
+            echo "::error title=drive::default.xex hash mismatch: got $actual"
+            exit 1
+          fi
+          echo "hash verified: $actual"
+          rm -rf game/extracted game/Fpl.zip
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install host build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang lld ccache
+
+      - name: Compile the launcher Java sources
+        # javac in a minute instead of discovering a typo after the ten-minute
+        # native build. SDL's Java is on the sourcepath so SDLActivity resolves
+        # as a real superclass: without it, every @Override in GameActivity
+        # reports "does not override a supertype method", which looks like a bug
+        # in our code and is not one.
+        run: |
+          set -euo pipefail
+          PLATFORM_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          test -f "$PLATFORM_JAR"
+          SDL_JAVA="sdk/thirdparty/sdl3/android-project/app/src/main/java"
+          test -d "$SDL_JAVA"
+          # R is produced by AGP from res/ during assemble, so a bare javac run
+          # has none. Generating the same shape here (one public static final
+          # int per resource) is enough to type-check the sources that use it.
+          R_SRC=/tmp/javac-gen
+          R_GEN="$R_SRC/com/minininjas/android"
+          mkdir -p "$R_GEN"
+          {
+            echo 'package com.minininjas.android;'
+            echo 'public final class R {'
+            echo '  public static final class string {'
+            for name in $(grep -o 'name="[a-z_]*"' android/app/src/main/res/values/strings.xml \
+                          | sed 's/name="//;s/"//'); do
+              echo "    public static final int $name = 0;"
+            done
+            echo '  }'
+            echo '  public static final class attr {'
+            echo '    public static final int progress = 0;'
+            echo '  }'
+            echo '}'
+          } > "$R_GEN/R.java"
+          mkdir -p /tmp/javac-check
+          # SDLActivity references SDLGenericMotionListener_API14, which lives in
+          # SDLControllerManager.java rather than in a file of its own. javac
+          # does not search the sourcepath for a class when the referring file
+          # was named explicitly, so every SDL source has to be listed too.
+          javac -proc:none -d /tmp/javac-check \
+                -classpath "$PLATFORM_JAR" \
+                -sourcepath "android/app/src/main/java:$SDL_JAVA:$R_SRC" \
+                android/app/src/main/java/com/minininjas/android/*.java \
+                "$SDL_JAVA"/org/libsdl/app/*.java
+          echo "launcher sources compile cleanly"
+
+      - name: Install Android SDK components
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' \
+                        "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      # Codegen takes 10-25 minutes and its output depends only on
+      # default.xex + the manifest + the templates. Caching it makes rebuilds
+      # after a port-code change fast.
+      # The codegen resolves [entrypoint] file_path against the manifest's own
+      # directory (native/), so it reads ../game/default.xex. A Drive download
+      # extracted into game/Fpl/ instead, which the manifest cannot see, so
+      # bridge it here rather than making the user flatten their archive.
+      - name: Make default.xex visible to codegen
+        run: |
+          if [ ! -e game/default.xex ]; then
+            found=$(find game -maxdepth 3 -name 'default.xex' -type f | head -n 1)
+            if [ -n "$found" ]; then
+              echo "bridging $found -> game/default.xex"
+              ln -sf "$(realpath --relative-to=game "$found")" game/default.xex
+            fi
+          fi
+          ls -l game/default.xex
+
+      - name: Cache generated C++ sources
+        id: codegen-cache
+        uses: actions/cache@v4
+        with:
+          path: generated
+          key: codegen-minininjas-2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6-${{ hashFiles('native/minininjas.toml', 'native/templates/**', 'sdk/src/codegen/**', 'sdk/resources/templates/**', 'native/tools/patch_coroutines.py') }}
+
+      # rexui (shared by the host tool) needs the pkg-config entries for X11 and
+      # Wayland because vulkan/api.h includes <wayland-client.h>. Installing the
+      # headers is enough; the codegen itself still runs headless.
+      - name: Install host codegen dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libx11-xcb-dev libxcb1-dev libwayland-dev
+
+      # Ubuntu 24.04's clang 18 with libstdc++ 13 cannot see std::expected, and
+      # the SDK needs it. The repo's own codegen was built with zig's clang 22
+      # (libc++) in the sandbox, so the runner uses the same toolchain via PyPI.
+      - name: Install a C++23 clang (zig)
+        run: |
+          pip install -q --break-system-packages ziglang
+          mkdir -p "/home/runner/zigbin"
+          printf '#!/bin/sh\nexec python3 -m ziglang c++ "$@"\n' > "/home/runner/zigbin/clang++"
+          printf '#!/bin/sh\nexec python3 -m ziglang cc "$@"\n' > "/home/runner/zigbin/clang"
+          chmod +x "/home/runner/zigbin/clang" "/home/runner/zigbin/clang++"
+          "/home/runner/zigbin/clang++" --version | head -2
+          echo "/home/runner/zigbin" >> "$GITHUB_PATH"
+
+      # scripts/generate.sh picks headless or desktop SDK mode by what the
+      # runner actually has (a GitHub runner has X11 but no wayland/dbus), then
+      # runs codegen and the coroutine patch. Calling cmake by hand here built
+      # the desktop path and failed.
+      - name: Run codegen
+        if: steps.codegen-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The SDK refuses to configure with GCC: it requires Clang.
+          CC: /home/runner/zigbin/clang
+          CXX: /home/runner/zigbin/clang++
+          REXGLUE_FORCE_HEADLESS: '1'
+          # The host tool uses SSSE3 intrinsics (memory.cpp); x86-64-v3 enables them.
+          CFLAGS: -march=x86_64_v3
+          CXXFLAGS: -march=x86_64_v3
+        run: |
+          set +e
+          scripts/generate.sh > codegen.log 2>&1
+          status=$?
+          set -e
+          tail -n 60 codegen.log
+          if [ "$status" -ne 0 ]; then
+            # The log blob host is not reachable from every client; annotations
+            # come back with the run itself.
+            grep -E "error|Error|ERROR|fatal|FAILED|die|missing" codegen.log | head -n 12 | cut -c1-300 \
+              | while IFS= read -r line; do echo "::error title=codegen::$line"; done
+            tail -n 6 codegen.log | cut -c1-300 | while IFS= read -r line; do echo "::error title=codegen-end::$line"; done
+            # Annotations do not always reach the API, and the log blob host is
+            # unreachable from the sandbox. Post the tail as a commit comment.
+            { echo '## codegen failed (tail)'; echo '```'; tail -c 45000 codegen.log; echo '```'; } > codegen-comment.md
+            GH_TOKEN="${{ github.token }}" gh api -X POST \
+              "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+              -F body=@codegen-comment.md >/dev/null || echo "comment post failed"
+            exit 1
+          fi
+
+      - name: Verify the generated tree
+        run: |
+          units=$(grep -c '\.cpp' generated/sources.cmake)
+          echo "generated translation units: $units"
+          test "$units" -gt 10
+          test -f generated/minininjas_pch.h
+          test -f generated/minininjas_init.h
+
+      - name: Codegen sanity tests
+        if: false
+        run: |
+          echo "sources.cmake entries: $(grep -c '\.cpp' generated/sources.cmake)"
+          echo "native hooks present:"
+          grep -l 'def sub_82501EF0\|DEFINE_REX_FUNC(sub_82501EF0)' generated/*.cpp || true
+          grep -l 'def sub_824F9340\|DEFINE_REX_FUNC(sub_824F9340)' generated/*.cpp || true
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ccache-android-full-${{ runner.os }}-${{ hashFiles('sdk/src/**', 'native/**') }}
+          max-size: 4G
+
+      - name: Build APK
+        env:
+          MINININJAS_CCACHE: '1'
+          # A monotonic versionCode is what lets a new build install over an
+          # old one. It was hardcoded to 1, and the comment claiming CI
+          # overrides it was false - no workflow ever set it.
+          MINININJAS_VERSION_CODE: ${{ github.run_number }}
+          MINININJAS_VERSION_NAME: '0.1.${{ github.run_number }}'
+        run: |
+          chmod +x scripts/*.sh android/gradlew
+
+          # Capture the build so a failure can be reported where it is readable:
+          # the Actions log is served from a blob host that some clients cannot
+          # reach, while annotations come back with the run itself.
+          status=0
+          set +e
+          scripts/build_android_native.sh > build.log 2>&1
+          status=$?
+          set -e
+          cat build.log
+
+          if [ "$status" -ne 0 ]; then
+            if grep -qE ": error:|error: " build.log; then
+              grep -E ": error:|error: " build.log | head -8 | cut -c1-380 \
+                | while IFS= read -r line; do
+                    echo "::error title=build::$line"
+                  done
+            fi
+            # Gradle reports the real reason after "What went wrong:" (manifest merger,
+            # resource linking, D8, lint) with capital "Error:" or "ERROR:" prefixes that
+            # the patterns above do not match. Surface those lines too.
+            grep -nE "What went wrong|FAILED|Manifest merger|Caused by|Error:|ERROR:|Execution failed|Exception" build.log \
+              | head -12 | cut -c1-380 | while IFS= read -r line; do
+                  echo "::error title=gradle::$line"
+                done
+            grep -n -A6 "What went wrong" build.log | head -14 | cut -c1-380 \
+              | while IFS= read -r line; do
+                  echo "::error title=gradle-detail::$line"
+                done
+            tac build.log | head -4 | tac | nl -ba | while IFS= read -r line; do
+              echo "::error title=build-end::$line"
+            done
+            exit 1
+          fi
+
+      - name: Check every DT_NEEDED library is packaged
+        # The list above can only check the names someone remembered to write
+        # down. This reads the actual dependency table out of each .so and
+        # fails when a library the loader will demand is not in the APK. A
+        # missing DT_NEEDED entry shows up on a phone as "dlopen failed" at
+        # startup, which is exactly the failure that costs a round trip.
+        run: |
+          mkdir -p apk-libs
+          unzip -o -q "$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)" \
+                'lib/arm64-v8a/*' -d apk-libs
+          # NDK 27 no longer ships llvm-readelf; llvm-readobj replaced it, and
+          # binutils readelf is on every runner. Try all three rather than
+          # failing the job over the name of a tool.
+          NM=""
+          for candidate in llvm-readelf llvm-readobj readelf; do
+            found=$(find "$ANDROID_NDK_HOME" -name "$candidate" -type f 2>/dev/null | head -n 1)
+            [ -n "$found" ] && { NM="$found"; break; }
+            command -v "$candidate" >/dev/null && { NM=$(command -v "$candidate"); break; }
+          done
+          [ -n "$NM" ] || { echo "::error::no ELF reader (llvm-readelf/llvm-readobj/readelf) available"; exit 1; }
+          echo "using $NM"
+          packaged=$(ls apk-libs/lib/arm64-v8a/ | sort)
+          echo "packaged: $(echo $packaged | tr '\n' ' ')"
+          # System libraries Android always provides; anything else must ship.
+          system_re='^(libc|libm|libdl|liblog|libandroid|libEGL|libGLESv[0-9]|libvulkan|libz|libstdc\+\+|libjnigraphics|libOpenSLES|libaaudio|libmediandk|libnativewindow|libcamera2ndk)\.so$'
+          missing=""
+          for so in apk-libs/lib/arm64-v8a/*.so; do
+            # readelf prints "[libfoo.so]": llvm-readobj prints "[libfoo.so,"
+            # with a trailing comma depending on version. Strip both.
+            for need in $("$NM" -d "$so" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\([^],]*\).*/\1/p'); do
+              if echo "$need" | grep -qE "$system_re"; then continue; fi
+              if ! echo "$packaged" | grep -qx "$need"; then
+                echo "::error title=deps::$(basename "$so") needs $need, which is not in the APK"
+                missing="$missing $need"
+              fi
+            done
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=deps::APK cannot start: missing$missing"
+            exit 1
+          fi
+          echo "every DT_NEEDED library is present"
+
+      - name: Verify the APK
+        run: |
+          # AGP appends -unsigned when no signing config matches.
+          APK=$(find android/app/build/outputs/apk -name '*.apk' -type f 2>/dev/null | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error title=apk::no APK under android/app/build/outputs/apk"
+            exit 1
+          fi
+          echo "APK: $APK"
+          unzip -l "$APK" | tee apk-contents.txt
+          ls -lh "$APK"
+
+          # Every shared object the runtime actually needs, checked by name.
+          # librexruntime.so was missing from this list: libmain.so links it
+          # directly (target_link_libraries(main PRIVATE rex::runtime) ->
+          # DT_NEEDED), so an APK without it cannot start at all. Rayman
+          # Origins, F1 2012 and Call of Duty 3 all ship it the same way.
+          missing=""
+          for entry in lib/arm64-v8a/libmain.so \
+                       lib/arm64-v8a/libSDL3.so \
+                       lib/arm64-v8a/librexruntime.so \
+                       lib/arm64-v8a/librexgpu-xenos.so \
+                       lib/arm64-v8a/libc++_shared.so; do
+            if grep -q "$entry" apk-contents.txt; then
+              echo "present: $entry"
+            else
+              missing="$missing $entry"
+              echo "::error title=apk::missing $entry"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=apk::APK is missing:$missing"
+            exit 1
+          fi
+
+          # A full build links the translated game into libmain.so: it is tens
+          # of megabytes, where a smoke build's is a few. If it is small here,
+          # codegen output was missing and this is not the build it claims.
+          size=$(stat -c %s "$APK")
+          echo "APK size: $size bytes"
+          if [ "$size" -le 20000000 ]; then
+            echo "::error title=apk::APK is only $size bytes - the game is not linked in"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minininjas-android-full-arm64
+          path: android/app/build/outputs/apk/release/*.apk
+          retention-days: 1
+
+      # The executable is never an artifact and never survives the job.
+      - name: Remove game data
+        if: always()
+        run: rm -rf game
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-full
+          path: |
+            build.log
+            codegen.log
+            javac.log
+            build/android-arm64-*/**/*.log
+            apk-contents.txt
+          if-no-files-found: ignore

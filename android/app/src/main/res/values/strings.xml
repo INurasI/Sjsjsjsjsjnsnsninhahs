@@ -15,4 +15,32 @@
     <string name="xex_not_found">default.xex was not found in the selected folder.</string>
     <string name="xex_wrong_revision">default.xex is not the supported revision (Title ID 534307E4).</string>
     <string name="controller_hint">A Bluetooth or USB gamepad is recommended.</string>
+
+    <!-- Settings screen -->
+    <string name="settings">Settings</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_frame_rate">Frame rate</string>
+    <string name="settings_fps_unlimited">Unlimited (as fast as the device allows)</string>
+    <string name="settings_fps_30">30 FPS (maximum)</string>
+    <string name="settings_fps_60">60 FPS (60+ when the device is fast enough)</string>
+    <string name="settings_render_scale">Render resolution</string>
+    <string name="settings_scale_100">100% — 1280x720 (native)</string>
+    <string name="settings_scale_85">85% — 1088x608</string>
+    <string name="settings_scale_75">75% — 960x544</string>
+    <string name="settings_gpu_profile">GPU profile</string>
+    <string name="settings_profile_auto">Automatic (detected)</string>
+    <string name="settings_profile_adreno">Adreno (Qualcomm)</string>
+    <string name="settings_profile_mali">Mali (Arm, MediaTek)</string>
+    <string name="settings_profile_helio">Helio / Kirin (HiSilicon)</string>
+    <string name="settings_profile_generic">Generic</string>
+    <string name="settings_fps_counter">Show the frame rate counter</string>
+    <string name="settings_vsync">Wait for the display\'s vertical blank (V-Sync)</string>
+    <string name="settings_touch_controls">Show the on-screen gamepad</string>
+    <string name="settings_api_value">Vulkan</string>
+    <string name="settings_api_note">Graphics API: %1$s. The Xbox 360 GPU is translated to Vulkan only; the SDK carries an OpenGL ES presenter, but there is no OpenGL ES version of the Xenos renderer behind it, so an OpenGL ES mode would draw nothing.</string>
+    <string name="settings_restart_note">Resolution, GPU profile and V-Sync are read when the game starts. The frame rate limit and the counter can be changed while it runs, from the on-screen menu.</string>
+    <string name="settings_save">Save and close</string>
+    <string name="settings_save_failed">Could not write the settings file.</string>
+    <string name="settings_reset">Reset to defaults</string>
+    <string name="settings_gpu_unknown">GPU: unknown (the native library is not loaded)</string>
 </resources>

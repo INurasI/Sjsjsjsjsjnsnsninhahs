@@ -71,4 +71,38 @@ final class MiniNinjasNative {
 
     /** Guest frames presented since launch. */
     static native long frameCount();
+
+    // --- Settings ----------------------------------------------------------
+    //
+    // The settings screen is Java, the settings file is read by the port, and
+    // these calls are the bridge between them. The file itself is written by
+    // the Java side; the native side only reads it at startup and applies
+    // the live changes that arrive through here.
+
+    /** Directory the settings file lives in: the app's private files dir. */
+    static native void setSettingsDirectory(String path);
+
+    /** A description of the GPU this device has, e.g. "Adreno (TM) 740". */
+    static native String getGpuInfo();
+
+    /**
+     * What the port knows about this device: the GPU, the number of CPU cores
+     * it may use, the profile in effect, what the render-mode patch did and
+     * the settings that are live. One line per fact.
+     */
+    static native String getPortStatus();
+
+    /** Changes one setting. False when the key or the value is not accepted. */
+    static native boolean setSetting(String key, String value);
+
+    /** The current value of one setting. Empty when the key is unknown. */
+    static native String getSetting(String key);
+
+    /** Frames per second the port may present. 0 means unlimited. */
+    static native void setFpsLimit(int fps);
+
+    static native int getFpsLimit();
+
+    /** Shows or hides the frame rate counter drawn over the game. */
+    static native void setFpsCounterVisible(boolean visible);
 }
