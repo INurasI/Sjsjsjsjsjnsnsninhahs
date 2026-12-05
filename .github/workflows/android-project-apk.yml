@@ -203,8 +203,8 @@ jobs:
         run: |
           pip install -q --break-system-packages ziglang
           mkdir -p "/home/runner/zigbin"
-          printf '#!/bin/sh\nexec python3 -m ziglang c++ -target x86_64-linux-gnu "$@"\n' > "/home/runner/zigbin/clang++"
-          printf '#!/bin/sh\nexec python3 -m ziglang cc -target x86_64-linux-gnu "$@"\n' > "/home/runner/zigbin/clang"
+          printf '#!/bin/sh\nexec python3 -m ziglang c++ "$@"\n' > "/home/runner/zigbin/clang++"
+          printf '#!/bin/sh\nexec python3 -m ziglang cc "$@"\n' > "/home/runner/zigbin/clang"
           chmod +x "/home/runner/zigbin/clang" "/home/runner/zigbin/clang++"
           "/home/runner/zigbin/clang++" --version | head -2
           echo "/home/runner/zigbin" >> "$GITHUB_PATH"
@@ -222,8 +222,8 @@ jobs:
           CXX: /home/runner/zigbin/clang++
           REXGLUE_FORCE_HEADLESS: '1'
           # The host tool uses SSSE3 intrinsics (memory.cpp); x86-64-v3 enables them.
-          CFLAGS: -march=x86-64-v3
-          CXXFLAGS: -march=x86-64-v3
+          CFLAGS: -march=x86_64_v3
+          CXXFLAGS: -march=x86_64_v3
         run: |
           set +e
           scripts/generate.sh > codegen.log 2>&1
