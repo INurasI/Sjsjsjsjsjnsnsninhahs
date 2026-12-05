@@ -295,6 +295,17 @@ jobs:
                     echo "::error title=build::$line"
                   done
             fi
+            # Gradle reports the real reason after "What went wrong:" (manifest merger,
+            # resource linking, D8, lint) with capital "Error:" or "ERROR:" prefixes that
+            # the patterns above do not match. Surface those lines too.
+            grep -nE "What went wrong|FAILED|Manifest merger|Caused by|Error:|ERROR:|Execution failed|Exception" build.log \
+              | head -12 | cut -c1-380 | while IFS= read -r line; do
+                  echo "::error title=gradle::$line"
+                done
+            grep -n -A6 "What went wrong" build.log | head -14 | cut -c1-380 \
+              | while IFS= read -r line; do
+                  echo "::error title=gradle-detail::$line"
+                done
             tac build.log | head -4 | tac | nl -ba | while IFS= read -r line; do
               echo "::error title=build-end::$line"
             done
