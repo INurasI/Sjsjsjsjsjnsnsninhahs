@@ -43,7 +43,10 @@ struct Settings {
 // Where the settings file lives. The launcher passes the app's private files
 // directory; without it the port falls back to the SDK's own user folder.
 void SetDirectory(const std::string& directory);
-const std::string& Directory();
+
+// A copy, not a reference: the directory can be set from the launcher's
+// thread while the game thread reads it.
+std::string Directory();
 std::string FilePath();
 
 // Reads the file. A missing, unreadable or malformed file yields the

@@ -140,6 +140,12 @@ void EnsureSessionLocked() {
   if (g_threads.empty()) {
     return;
   }
+  if (g_target_nanos <= 0) {
+    // Nobody has configured the budget yet (the frame arrived before the
+    // settings did). A session without a budget would be a lie, so the
+    // ordinary frame is used.
+    g_target_nanos = TargetNanosLocked();
+  }
   void* manager = g_api.get_manager();
   if (manager == nullptr) {
     g_state = State::kUnavailable;
@@ -218,7 +224,13 @@ void Configure(bool enabled, int fps_limit) {
 
   g_target_nanos = TargetNanosLocked();
   EnsureSessionLocked();
-  if (g_session != nullptr && g_api.update_target && g_target_nanos != g_reported_target) {
+  if (g_session == nullptr) {
+    return;
+  }
+  // The session may have survived the time the hint was off: it is active
+  // again, and the budget has to be sent again.
+  g_state = State::kActive;
+  if (g_api.update_target && g_target_nanos != g_reported_target) {
     if (g_api.update_target(g_session, g_target_nanos) == 0) {
       g_reported_target = g_target_nanos;
     }

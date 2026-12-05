@@ -77,10 +77,13 @@ void SetDirectory(const std::string& directory) {
   g_settings_directory = directory;
 }
 
-const std::string& Directory() { return g_settings_directory; }
+std::string Directory() {
+  std::lock_guard lock(g_mutex);
+  return g_settings_directory;
+}
 
 std::string FilePath() {
-  const auto& directory = Directory();
+  const auto directory = Directory();
   if (directory.empty()) {
     return {};
   }
@@ -199,7 +202,8 @@ bool Save(const Settings& settings) {
       return false;
     }
   }
-  std::remove(path.c_str());
+  // rename() replaces the destination atomically. Removing the old file
+  // first would leave the player without settings if the rename failed.
   if (std::rename(temporary.c_str(), path.c_str()) != 0) {
     std::remove(temporary.c_str());
     return false;
