@@ -553,9 +553,18 @@ generated/                 ← результат codegen (git-ignored)
 - **Как отдать APK пользователю**: артефакт Actions живёт один день и лежит на
   хосте, недоступном из песочницы, поэтому шаг публикации кладёт APK в
   **черновик релиза** `apk-latest`:
-  `https://github.com/INurasI/Sjsjsjsjsjnsnsninhahs/releases/download/apk-latest/app-release.apk`.
-  Черновик, а не обычный релиз: внутри перекомпилированная игра (авторское
-  право). У черновика нет тега в git — публикация работает по `id` релиза.
+  `https://github.com/INurasI/Sjsjsjsjsjnsnsninhahs/releases` → «Mini Ninjas APK (draft)»
+  → `app-release.apk`. Черновик, а не обычный релиз: внутри перекомпилированная
+  игра (авторское право). У черновика нет тега в git, поэтому публикация
+  работает по `id` релиза, а файл грузится на `uploads.github.com`
+  (`gh api --hostname uploads.github.com` не годится: gh идёт на
+  `api.uploads.github.com`).
+- **APK опубликован**: `app-release.apk`, 75 722 156 байт,
+  sha256 `5857267cf0c1cb764bf4fafe9c3de76b01e071e157b5c5b02634d2c300a22d9b`
+  (собран прогоном `47571275819`, выложен прогоном `47573362156`).
+- **`android-publish-apk.yml`** — отдельный workflow: берёт APK из уже
+  собранного артефакта и выкладывает его в релиз за четыре минуты, без
+  пересборки. Перед публикацией проверяет то же, что и полный прогон.
 - **Прогон `47570128626` упал не из-за кода**: Gradle не смог скачать
   `kotlin-stdlib-jdk8` (раннер не дотянулся до Maven Central и
   `dl.google.com`). Добавлены повторы: три попытки упаковки Gradle внутри
