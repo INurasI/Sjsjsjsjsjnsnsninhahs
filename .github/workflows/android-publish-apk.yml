@@ -1,0 +1,160 @@
+name: Publish the APK (from the last full build)
+
+# Takes the APK that the full build already produced and puts it into the
+# draft release, without rebuilding anything.
+#
+# Why this exists: the full build takes 13-18 minutes, and most of that time
+# is spent on work whose result has not changed (codegen output and the
+# compiled native stack are cached). When the only thing missing is the file
+# itself - the release upload failed, or the download host was unreachable -
+# rebuilding is pure waiting.
+#
+# The artifact is the same one the full build uploaded, and the checks below
+# are the same ones: the APK must be the full one (the game is linked in, so
+# it is tens of megabytes) and it must carry every native library the loader
+# will demand.
+#
+# The release stays a DRAFT on purpose: the APK contains the recompiled game,
+# which must not be published. A draft is listed only for people who have
+# write access to the repository.
+
+on:
+  push:
+    branches: [arena/099eaca3-sjsjsjsjsjnsnsninhahs]
+    paths:
+      - '.github/workflows/android-publish-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    name: Publish the APK to the draft release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Find the newest full-build artifact
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The newest artifact, not the newest successful run: a run whose
+          # only failing step was the release upload still produced a good
+          # APK, and it is the newest one.
+          run_id=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=minininjas-android-full-arm64&per_page=50" \
+                    --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | reverse | .[0].workflow_run.id // empty')
+          if [ -z "$run_id" ]; then
+            echo "::error title=artifact::no live minininjas-android-full-arm64 artifact"
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "using the artifact of run $run_id"
+
+      - name: Download the APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: minininjas-android-full-arm64
+          path: artifact
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Check the APK
+        run: |
+          set -euo pipefail
+          apk=$(find artifact -name '*.apk' -type f | head -n 1)
+          if [ -z "$apk" ]; then
+            echo "::error title=apk::the artifact contains no APK"
+            find artifact -type f | head -20
+            exit 1
+          fi
+          ls -l "$apk"
+          size=$(stat -c %s "$apk")
+          echo "APK size: $size bytes"
+          # A full build links the translated game into libmain.so: tens of
+          # megabytes. A small APK means the codegen output was missing and
+          # this is not the build it claims to be.
+          if [ "$size" -le 20000000 ]; then
+            echo "::error title=apk::APK is only $size bytes - the game is not linked in"
+            exit 1
+          fi
+          unzip -l "$apk" > apk-contents.txt
+          missing=""
+          for entry in lib/arm64-v8a/libmain.so \
+                       lib/arm64-v8a/libSDL3.so \
+                       lib/arm64-v8a/librexruntime.so \
+                       lib/arm64-v8a/librexgpu-xenos.so \
+                       lib/arm64-v8a/libc++_shared.so; do
+            if grep -q "$entry" apk-contents.txt; then
+              echo "present: $entry"
+            else
+              missing="$missing $entry"
+              echo "::error title=apk::missing $entry"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=apk::APK is missing:$missing"
+            exit 1
+          fi
+          sha256sum "$apk" | tee apk.sha256
+          echo "APK_PATH=$apk" >> "$GITHUB_ENV"
+
+      - name: Publish the APK to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK="$APK_PATH"
+          TAG=apk-latest
+          REPO="${{ github.repository }}"
+          NAME=$(basename "$APK")
+
+          # A draft release has no tag in git, so "get a release by tag" does
+          # not find it reliably; list the releases instead and work with ids.
+          id=$(gh api "repos/$REPO/releases" --paginate \
+                --jq "map(select(.tag_name == \"$TAG\")) | .[0].id // empty")
+          if [ -z "$id" ]; then
+            echo "creating the draft release $TAG"
+            id=$(gh api -X POST "repos/$REPO/releases" \
+                  -f tag_name="$TAG" \
+                  -f name="Mini Ninjas APK (draft)" \
+                  -f body="The latest playable build. A draft on purpose: the APK contains the recompiled game and must not be published." \
+                  -F draft=true --jq .id)
+          else
+            echo "reusing the draft release $TAG (id $id)"
+          fi
+
+          # Skip the upload when the release already carries this exact file.
+          current=$(gh api "repos/$REPO/releases/$id/assets" \
+                      --jq "map(select(.name == \"$NAME\")) | .[0].size // 0")
+          if [ "$current" = "$(stat -c %s "$APK")" ]; then
+            echo "the release already carries $NAME ($current bytes) - nothing to do"
+          else
+            # The asset upload route only exists on uploads.github.com; the
+            # same path on api.github.com answers 404. gh release upload
+            # talks to the right host.
+            for attempt in 1 2 3; do
+              if gh release upload "$TAG" "$APK" --clobber; then
+                break
+              fi
+              if [ "$attempt" -ge 3 ]; then
+                echo "::error title=release::upload failed after $attempt attempts"
+                exit 1
+              fi
+              echo "::warning title=release::upload attempt $attempt failed, retrying"
+              sleep 20
+            done
+          fi
+
+          echo "### the draft release" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo '```'
+            gh api "repos/$REPO/releases/$id/assets" \
+              --jq '.[] | .name + " | " + (.size | tostring) + " bytes | " + (.digest // "-")'
+            cat apk.sha256
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$REPO/releases/$id/assets" \
+            --jq '.[] | .name + " | " + (.size | tostring) + " bytes | " + (.digest // "-")'
