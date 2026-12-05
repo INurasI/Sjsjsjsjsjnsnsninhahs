@@ -35,7 +35,12 @@ android {
             // SDL's Java glue (SDLActivity, SDLControllerManager, HIDDevice*)
             // comes straight from the vendored SDL3 tree so it always matches
             // the native libSDL3.so we build.
-            java.srcDirs += ['../sdk/thirdparty/sdl3/android-project/app/src/main/java']
+            //
+            // Two levels up, not one: this path is relative to the module
+            // directory android/app, so '../sdk' pointed at android/sdk, which
+            // does not exist. javac then failed on every reference to
+            // SDLActivity with "package org.libsdl.app does not exist".
+            java.srcDirs += ['../../sdk/thirdparty/sdl3/android-project/app/src/main/java']
             jniLibs.srcDirs = ['src/main/jniLibs']
         }
     }
