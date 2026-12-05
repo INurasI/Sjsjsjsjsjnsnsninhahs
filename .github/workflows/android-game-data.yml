@@ -28,6 +28,8 @@ env:
   # The multi-part archive that holds the disc image.
   DRIVE_ID_1: '1C5kaxie1KZtK2_oN7Of13FW56xDHocxa'
   DRIVE_ID_2: '1FtpGlJLDu0Jm0AS8SBdEBTCegTZc66Rg'
+  # The archive the full build is made from.
+  DRIVE_ID_GAME: '1SCekbUyKfGqfaLwKLmWJiv-EvT2H2EEW'
 
 jobs:
   inspect:
@@ -63,6 +65,7 @@ jobs:
           }
           fetch "$DRIVE_ID_1" "game/Данные.7z.001"
           fetch "$DRIVE_ID_2" "game/Данные.7z.002"
+          fetch "$DRIVE_ID_GAME" "game/Fpl.zip"
           ls -l game/
 
       - name: Unpack the archive
@@ -89,6 +92,19 @@ jobs:
             echo '```'
           } > game-report.txt
 
+          # The archive the full build is made from: this is the copy of the
+          # game the user actually has.
+          mkdir -p game/game-archive
+          unzip -q -o game/Fpl.zip -d game/game-archive || true
+          {
+            echo
+            echo '### Fpl.zip (the archive the build is made from)'
+            echo '```'
+            echo "size: $(stat -c %s game/Fpl.zip) bytes"
+            find game/game-archive -printf '%y %10s %p\n' | head -n 120
+            echo '```'
+          } >> game-report.txt
+
           iso=$(find game/extracted -iname '*.iso' -type f | head -n 1)
           if [ -n "$iso" ]; then
             echo "### the disc image: $iso" >> game-report.txt
@@ -110,6 +126,23 @@ jobs:
             else
               echo 'no default.xex either' >> game-report.txt
             fi
+          fi
+
+          # The executable the build uses, and the one in Fpl.zip: both have
+          # to be the revision the port is compiled against.
+          {
+            echo
+            echo '### the executable'
+            echo '```'
+          } >> game-report.txt
+          for candidate in $(find game -iname 'default.xex' -type f | head -n 3); do
+            {
+              echo "$candidate"
+              stat -c '  %s bytes' "$candidate"
+              echo "  $(sha256sum "$candidate" | cut -d' ' -f1)"
+            } >> game-report.txt
+          done
+          echo '```' >> game-report.txt
           fi
 
           cat game-report.txt
