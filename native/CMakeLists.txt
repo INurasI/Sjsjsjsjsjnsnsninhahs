@@ -165,6 +165,7 @@ set(MINININJAS_PORT_SOURCES
     src/minininjas_frame_clock.cpp
     src/minininjas_frame_limiter.cpp
     src/minininjas_gamepad.cpp
+    src/minininjas_performance_hint.cpp
     src/minininjas_fps_counter.cpp
     src/minininjas_full_frame.cpp
     src/minininjas_gpu.cpp

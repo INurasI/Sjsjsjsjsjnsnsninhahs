@@ -29,12 +29,12 @@ int Limit() {
   return g_limit;
 }
 
-void WaitForFrame() {
+int64_t WaitForFrame() {
   Clock::time_point deadline;
   {
     std::lock_guard lock(g_mutex);
     if (g_limit <= 0) {
-      return;
+      return 0;
     }
     const auto interval = std::chrono::nanoseconds(1'000'000'000LL / g_limit);
     const auto now = Clock::now();
@@ -54,9 +54,11 @@ void WaitForFrame() {
 
   // Sleeping outside the lock: the guest's other threads (the audio workers
   // and the game's own workers) must not be blocked by the limiter.
-  if (deadline > Clock::now()) {
+  const auto before = Clock::now();
+  if (deadline > before) {
     std::this_thread::sleep_until(deadline);
   }
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - before).count();
 }
 
 }  // namespace minininjas::limiter

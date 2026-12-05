@@ -10,12 +10,38 @@
 // skipped. Only this port defines it, so only this port gets a frame counter.
 //
 // The same hook is where the frame limiter lives: the game decides how fast
-// it produces frames, the port decides how many of them are shown.
+// it produces frames, the port decides how many of them are shown. It is also
+// where the frame's work is measured for the Android performance hint: the
+// time between two frames, minus the time the limiter spent sleeping, is how
+// long the machine actually had to work.
 
 #include "minininjas_frame_limiter.h"
 #include "minininjas_gamepad.h"
+#include "minininjas_performance_hint.h"
+
+#include <chrono>
+#include <cstdint>
+
+namespace {
+using Clock = std::chrono::steady_clock;
+
+int64_t Ticks() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch())
+      .count();
+}
+}  // namespace
 
 extern "C" void rex_guest_frame_presented_hook() {
+  static int64_t previous = 0;
+  const int64_t now = Ticks();
+  const int64_t interval = previous != 0 ? now - previous : 0;
+  previous = now;
+
   minininjas::gamepad::UpdateFrameClock();
-  minininjas::limiter::WaitForFrame();
+
+  // The limiter's wait is the port's own doing, not the game's work, so it
+  // comes off the total before the frame is reported to the system.
+  const int64_t waited = minininjas::limiter::WaitForFrame();
+  const int64_t work = interval > waited ? interval - waited : 0;
+  minininjas::hint::ReportFrame(work);
 }

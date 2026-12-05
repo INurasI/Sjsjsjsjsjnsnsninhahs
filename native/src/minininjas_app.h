@@ -21,6 +21,7 @@
 #include <rex/memory.h>
 #include <rex/rex_app.h>
 #include <rex/runtime.h>
+#include <rex/system/xthread.h>
 
 #include <filesystem>
 #include <memory>
@@ -32,6 +33,7 @@
 #include "minininjas_full_frame.h"
 #include "minininjas_gamepad.h"
 #include "minininjas_gpu.h"
+#include "minininjas_performance_hint.h"
 #include "minininjas_profiles.h"
 #include "minininjas_settings.h"
 
@@ -114,6 +116,19 @@ class MiniNinjasApp : public rex::ReXApp {
                 settings.fps_limit, settings.render_scale_pct, settings.vsync ? "on" : "off",
                 minininjas::profiles::Effective(settings), minininjas::gpu::Describe());
 
+    // The frame budget the system should plan for. Without a limit the game
+    // is allowed to run as fast as it can, so the budget is a normal frame
+    // (60 Hz); a limit of 30 asks for twice as much time per frame, which is
+    // what the system needs to hear to keep the big cores awake.
+    if (settings.performance_hint) {
+      const int64_t target = settings.fps_limit > 0
+                                 ? 1'000'000'000LL / settings.fps_limit
+                                 : 1'000'000'000LL / 60;
+      minininjas::hint::SetTargetFrameNanos(target);
+    } else {
+      minininjas::hint::SetTargetFrameNanos(0);
+    }
+
     // Name the GPU plugin before ReXApp's own LoadGpuPlugin() runs: it reads
     // config.gpu_plugin right after this call. ReXApp only loads a plugin when
     // config.graphics is still empty, and it is: the Switch port built a
@@ -137,6 +152,22 @@ class MiniNinjasApp : public rex::ReXApp {
   // closes, and the drawer drops its pointer first, so this must not be a
   // unique_ptr. It is created once and never closed from here.
   minininjas::ui::FpsCounter* fps_counter_ = nullptr;
+
+  // The guest's main thread carries the game's own work: it is the thread
+  // the performance hint has to name, or the system boosts the wrong one.
+  void OnPostLaunchModule(rex::system::XThread* thread) override {
+    if (!thread) {
+      return;
+    }
+    auto* native = thread->thread();
+    if (!native) {
+      return;
+    }
+    // On Android a pthread handle is the thread's id, which is what the
+    // performance hint wants.
+    const auto handle = native->native_handle();
+    minininjas::hint::AddThread(static_cast<int>(reinterpret_cast<intptr_t>(handle)));
+  }
 
   void OnPostLoadXexImage() override {
 #ifndef MINININJAS_FULL_BUILD

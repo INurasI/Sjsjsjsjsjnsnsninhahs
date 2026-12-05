@@ -103,6 +103,8 @@ public class SettingsActivity extends Activity {
                 value -> Settings.vsync = value);
         addSwitch(root, R.string.settings_touch_controls, Settings.touchControls,
                 value -> Settings.touchControls = value);
+        addSwitch(root, R.string.settings_performance_hint, Settings.performanceHint,
+                value -> Settings.performanceHint = value);
 
         // --- Graphics API ---------------------------------------------------
         // The Xbox 360 GPU is translated to Vulkan only. The SDK carries an
@@ -144,6 +146,7 @@ public class SettingsActivity extends Activity {
             Settings.renderScale = 100;
             Settings.vsync = true;
             Settings.touchControls = true;
+            Settings.performanceHint = true;
             Settings.gpuProfile = "auto";
             Settings.api = "vulkan";
             Settings.save(this);

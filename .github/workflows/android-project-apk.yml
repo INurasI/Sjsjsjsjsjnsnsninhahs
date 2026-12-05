@@ -108,6 +108,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build clang lld ccache
 
+      # The javac check below needs android.jar and the native build needs the
+      # NDK, so the SDK components are installed before either of them.
+      - name: Install Android SDK components
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' \
+                        "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
       - name: Compile the launcher Java sources
         # javac in a minute instead of discovering a typo after the ten-minute
         # native build. SDL's Java is on the sourcepath so SDLActivity resolves
@@ -115,11 +128,18 @@ jobs:
         # reports "does not override a supertype method", which looks like a bug
         # in our code and is not one.
         run: |
-          set -euo pipefail
+          set -uo pipefail
           PLATFORM_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
-          test -f "$PLATFORM_JAR"
+          if [ ! -f "$PLATFORM_JAR" ]; then
+            echo "::error title=javac::no android.jar at $PLATFORM_JAR"
+            ls -1 "$ANDROID_HOME/platforms" 2>/dev/null | sed 's/^/::error title=javac::platform: /'
+            exit 1
+          fi
           SDL_JAVA="sdk/thirdparty/sdl3/android-project/app/src/main/java"
-          test -d "$SDL_JAVA"
+          if [ ! -d "$SDL_JAVA" ]; then
+            echo "::error title=javac::SDL3 Java sources missing at $SDL_JAVA"
+            exit 1
+          fi
           # R is produced by AGP from res/ during assemble, so a bare javac run
           # has none. Generating the same shape here (one public static final
           # int per resource) is enough to type-check the sources that use it.
@@ -149,19 +169,16 @@ jobs:
                 -classpath "$PLATFORM_JAR" \
                 -sourcepath "android/app/src/main/java:$SDL_JAVA:$R_SRC" \
                 android/app/src/main/java/com/minininjas/android/*.java \
-                "$SDL_JAVA"/org/libsdl/app/*.java
-          echo "launcher sources compile cleanly"
-
-      - name: Install Android SDK components
-        run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+                "$SDL_JAVA"/org/libsdl/app/*.java 2>&1 | tee /tmp/javac.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # The Actions log is served from a blob host some clients cannot
+            # reach, so the compiler's own words are posted as annotations.
+            grep -E "error:" /tmp/javac.log | head -n 20 | cut -c1-380 \
+              | while IFS= read -r line; do echo "::error title=javac::$line"; done
+            exit 1
           fi
-          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' \
-                        "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "launcher sources compile cleanly"
 
       # Codegen takes 10-25 minutes and its output depends only on
       # default.xex + the manifest + the templates. Caching it makes rebuilds

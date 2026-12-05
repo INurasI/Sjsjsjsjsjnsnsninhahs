@@ -32,6 +32,7 @@
 #include "minininjas_full_frame.h"
 #include "minininjas_gamepad.h"
 #include "minininjas_gpu.h"
+#include "minininjas_performance_hint.h"
 #include "minininjas_profiles.h"
 #include "minininjas_settings.h"
 
@@ -189,7 +190,8 @@ JNIEXPORT jstring JNICALL Java_com_minininjas_android_MiniNinjasNative_getPortSt
   status += "Frame limit: " +
             (settings.fps_limit > 0 ? std::to_string(settings.fps_limit) + " FPS" : "unlimited") +
             "\n";
-  status += "V-Sync: " + std::string(settings.vsync ? "on" : "off");
+  status += "V-Sync: " + std::string(settings.vsync ? "on" : "off") + "\n";
+  status += "Performance hint: " + minininjas::hint::Status();
   return env->NewStringUTF(status.c_str());
 }
 
@@ -200,10 +202,18 @@ JNIEXPORT jboolean JNICALL Java_com_minininjas_android_MiniNinjasNative_setSetti
   if (!minininjas::settings::SetKey(name, text)) {
     return JNI_FALSE;
   }
-  // Two settings can be applied without restarting the game.
+  // Three settings can be applied without restarting the game.
   const auto settings = minininjas::settings::Current();
   minininjas::limiter::SetLimit(settings.fps_limit);
   minininjas::ui::SetFpsCounterVisible(settings.fps_counter);
+  if (name == "performance_hint") {
+    const int64_t target = !settings.performance_hint
+                               ? 0
+                               : (settings.fps_limit > 0
+                                      ? 1'000'000'000LL / settings.fps_limit
+                                      : 1'000'000'000LL / 60);
+    minininjas::hint::SetTargetFrameNanos(target);
+  }
   return JNI_TRUE;
 }
 

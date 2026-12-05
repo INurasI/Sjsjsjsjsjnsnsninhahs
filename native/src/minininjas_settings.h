@@ -30,6 +30,9 @@ struct Settings {
   bool vsync = true;
   // Show the on-screen gamepad.
   bool touch_controls = true;
+  // Tell the Android system how long a frame takes, so the big cores stay at
+  // a clock that fits the work (Android 13 and later).
+  bool performance_hint = true;
   // Which vendor profile to use: auto, adreno, mali, helio or generic.
   std::string gpu_profile = "auto";
   // Graphics API: "vulkan" today. "opengl" is accepted and reported as

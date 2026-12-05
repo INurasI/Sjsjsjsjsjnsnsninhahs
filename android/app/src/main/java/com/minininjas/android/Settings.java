@@ -43,6 +43,12 @@ final class Settings {
     /** Show the on-screen gamepad. */
     static boolean touchControls = true;
 
+    /**
+     * Tell the Android system how long a frame takes, so the big cores stay
+     * at a clock that fits the work. Needs Android 13; harmless before that.
+     */
+    static boolean performanceHint = true;
+
     /** Vendor profile: auto, adreno, mali, helio or generic. */
     static String gpuProfile = "auto";
 
@@ -108,6 +114,7 @@ final class Settings {
         text.append("render_scale = ").append(renderScale).append('\n');
         text.append("vsync = ").append(vsync ? "true" : "false").append('\n');
         text.append("touch_controls = ").append(touchControls ? "true" : "false").append('\n');
+        text.append("performance_hint = ").append(performanceHint ? "true" : "false").append('\n');
         text.append("gpu_profile = ").append(gpuProfile).append('\n');
         text.append("api = ").append(api).append('\n');
         return text.toString();
@@ -140,6 +147,9 @@ final class Settings {
                     break;
                 case "touch_controls":
                     touchControls = parseBoolean(value, touchControls);
+                    break;
+                case "performance_hint":
+                    performanceHint = parseBoolean(value, performanceHint);
                     break;
                 case "gpu_profile":
                     if (isKnownProfile(value)) {

@@ -36,6 +36,7 @@
     <string name="settings_fps_counter">Show the frame rate counter</string>
     <string name="settings_vsync">Wait for the display\'s vertical blank (V-Sync)</string>
     <string name="settings_touch_controls">Show the on-screen gamepad</string>
+    <string name="settings_performance_hint">Tell the system how long a frame takes (keeps the big cores awake; Android 13 and later)</string>
     <string name="settings_api_value">Vulkan</string>
     <string name="settings_api_note">Graphics API: %1$s. The Xbox 360 GPU is translated to Vulkan only; the SDK carries an OpenGL ES presenter, but there is no OpenGL ES version of the Xenos renderer behind it, so an OpenGL ES mode would draw nothing.</string>
     <string name="settings_restart_note">Resolution, GPU profile and V-Sync are read when the game starts. The frame rate limit and the counter can be changed while it runs, from the on-screen menu.</string>

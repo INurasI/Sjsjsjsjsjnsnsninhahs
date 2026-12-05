@@ -147,6 +147,8 @@ Settings Load() {
       settings.vsync = ParseBool(value, settings.vsync);
     } else if (key == "touch_controls") {
       settings.touch_controls = ParseBool(value, settings.touch_controls);
+    } else if (key == "performance_hint") {
+      settings.performance_hint = ParseBool(value, settings.performance_hint);
     } else if (key == "gpu_profile") {
       const auto lowered = Lower(value);
       if (IsKnownProfile(lowered)) {
@@ -179,6 +181,7 @@ bool Save(const Settings& settings) {
   out << "render_scale = " << ClampRenderScale(settings.render_scale_pct) << "\n";
   out << "vsync = " << (settings.vsync ? "true" : "false") << "\n";
   out << "touch_controls = " << (settings.touch_controls ? "true" : "false") << "\n";
+  out << "performance_hint = " << (settings.performance_hint ? "true" : "false") << "\n";
   out << "gpu_profile = " << settings.gpu_profile << "\n";
   out << "api = " << settings.api << "\n";
 
@@ -228,6 +231,8 @@ bool SetKey(const std::string& key, const std::string& value) {
     settings.vsync = ParseBool(value, settings.vsync);
   } else if (lowered == "touch_controls") {
     settings.touch_controls = ParseBool(value, settings.touch_controls);
+  } else if (lowered == "performance_hint") {
+    settings.performance_hint = ParseBool(value, settings.performance_hint);
   } else if (lowered == "gpu_profile") {
     const auto profile = Lower(Trim(value));
     if (!IsKnownProfile(profile)) {
@@ -267,6 +272,9 @@ std::string GetKey(const std::string& key) {
   }
   if (lowered == "touch_controls") {
     return settings.touch_controls ? "true" : "false";
+  }
+  if (lowered == "performance_hint") {
+    return settings.performance_hint ? "true" : "false";
   }
   if (lowered == "gpu_profile") {
     return settings.gpu_profile;

@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace minininjas::limiter {
 
 // Frames per second the port is allowed to present. 0 means "as fast as the
@@ -27,7 +29,9 @@ void SetLimit(int fps);
 int Limit();
 
 // Called once per presented guest frame, on the thread that produced it.
-// Blocks until the next frame is allowed to be shown.
-void WaitForFrame();
+// Blocks until the next frame is allowed to be shown. Returns how long it
+// actually waited, in nanoseconds: the frame budget report needs to know how
+// much of the frame was the port's own doing and how much was the game's.
+int64_t WaitForFrame();
 
 }  // namespace minininjas::limiter

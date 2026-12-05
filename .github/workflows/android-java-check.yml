@@ -1,0 +1,105 @@
+name: Android Java check (fast)
+
+# Type-checks the launcher sources in about two minutes, without the game
+# archive, the codegen and the ten-minute native build. The full workflow
+# does the same check, but it sits behind a download and a codegen, so a typo
+# in a Java file costs twenty minutes to find. This one exists to make that
+# loop short.
+#
+# It is not a build: it produces nothing. The APK comes from
+# android-project-apk.yml.
+
+on:
+  push:
+    branches: [arena/099eaca3-sjsjsjsjsjnsnsninhahs]
+    paths:
+      - 'android/**'
+      - 'native/**'
+      - 'sdk/src/**'
+      - '.github/workflows/android-java-check.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-java-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  javac:
+    name: Type-check the launcher
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache third-party sources
+        id: thirdparty
+        uses: actions/cache@v4
+        with:
+          path: sdk/thirdparty
+          key: thirdparty-${{ runner.os }}-${{ hashFiles('tools/fetch_thirdparty.py') }}
+
+      - name: Fetch third-party sources
+        if: steps.thirdparty.outputs.cache-hit != 'true'
+        run: python3 tools/fetch_thirdparty.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install the Android platform
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" 'platforms;android-35'
+
+      - name: Compile the launcher Java sources
+        run: |
+          set -uo pipefail
+          PLATFORM_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          if [ ! -f "$PLATFORM_JAR" ]; then
+            echo "::error title=javac::no android.jar at $PLATFORM_JAR"
+            ls -1 "$ANDROID_HOME/platforms" 2>/dev/null | sed 's/^/::error title=javac::platform: /'
+            exit 1
+          fi
+          SDL_JAVA="sdk/thirdparty/sdl3/android-project/app/src/main/java"
+          if [ ! -d "$SDL_JAVA" ]; then
+            echo "::error title=javac::SDL3 Java sources missing at $SDL_JAVA"
+            exit 1
+          fi
+          # R is produced by AGP from res/ during assemble, so a bare javac run
+          # has none. Generating the same shape here is enough to type-check
+          # the sources that use it.
+          R_SRC=/tmp/javac-gen
+          R_GEN="$R_SRC/com/minininjas/android"
+          mkdir -p "$R_GEN"
+          {
+            echo 'package com.minininjas.android;'
+            echo 'public final class R {'
+            echo '  public static final class string {'
+            for name in $(grep -o 'name="[a-z_]*"' android/app/src/main/res/values/strings.xml \
+                          | sed 's/name="//;s/"//'); do
+              echo "    public static final int $name = 0;"
+            done
+            echo '  }'
+            echo '  public static final class attr {'
+            echo '    public static final int progress = 0;'
+            echo '  }'
+            echo '}'
+          } > "$R_GEN/R.java"
+          mkdir -p /tmp/javac-check
+          javac -proc:none -d /tmp/javac-check \
+                -classpath "$PLATFORM_JAR" \
+                -sourcepath "android/app/src/main/java:$SDL_JAVA:$R_SRC" \
+                android/app/src/main/java/com/minininjas/android/*.java \
+                "$SDL_JAVA"/org/libsdl/app/*.java 2>&1 | tee /tmp/javac.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep -E "error:" /tmp/javac.log | head -n 30 | cut -c1-380 \
+              | while IFS= read -r line; do echo "::error title=javac::$line"; done
+            exit 1
+          fi
+          echo "launcher sources compile cleanly"
