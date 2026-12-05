@@ -64,18 +64,32 @@ jobs:
           DRIVE_ID: '1SCekbUyKfGqfaLwKLmWJiv-EvT2H2EEW'
           XEX_SHA256: '2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6'
         run: |
-          set -euo pipefail
           mkdir -p game
-          pip install -q gdown
-          gdown --id "$DRIVE_ID" -O game/Fpl.zip
+          ok=0
+          # 1) gdown handles Drive's confirmation pages.
+          pip install -q gdown && gdown --id "$DRIVE_ID" -O game/Fpl.zip && ok=1 || true
+          # 2) Fallback: the direct usercontent endpoint with confirm=t.
+          if [ "$ok" -ne 1 ] || ! file -b game/Fpl.zip | grep -qi zip; then
+            curl -fSL --max-time 300 -o game/Fpl.zip \
+              "https://drive.usercontent.google.com/download?id=$DRIVE_ID&export=download&confirm=t" || true
+          fi
+          if ! file -b game/Fpl.zip 2>/dev/null | grep -qi zip; then
+            echo "::error title=drive::no zip from Drive; first bytes:"
+            head -c 300 game/Fpl.zip 2>/dev/null | tr -cd '[:print:]\n' | head -5 | sed 's/^/::error title=drive::/'
+            exit 1
+          fi
           ls -l game/Fpl.zip
+          unzip -l game/Fpl.zip | tail -3
           unzip -q -o game/Fpl.zip -d game/extracted
           xex=$(find game/extracted -name 'default.xex' -type f | head -n 1)
-          test -n "$xex"
+          if [ -z "$xex" ]; then
+            echo "::error title=drive::default.xex not found inside Fpl.zip"
+            exit 1
+          fi
           mv "$xex" game/default.xex
           actual=$(sha256sum game/default.xex | cut -d' ' -f1)
           if [ "$actual" != "$XEX_SHA256" ]; then
-            echo "::error::default.xex hash mismatch: got $actual"
+            echo "::error title=drive::default.xex hash mismatch: got $actual"
             exit 1
           fi
           echo "hash verified: $actual"
