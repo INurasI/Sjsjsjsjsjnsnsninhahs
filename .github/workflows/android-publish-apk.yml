@@ -23,6 +23,7 @@ on:
     branches: [arena/099eaca3-sjsjsjsjsjnsnsninhahs]
     paths:
       - '.github/workflows/android-publish-apk.yml'
+      - 'scripts/publish_apk_release.sh'
   workflow_dispatch:
 
 permissions:
