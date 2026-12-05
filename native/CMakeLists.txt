@@ -163,6 +163,8 @@ endif()
 set(MINININJAS_PORT_SOURCES
     src/main.cpp
     src/minininjas_frame_clock.cpp
+    src/minininjas_frame_pacing.cpp
+    src/minininjas_cpu_topology.cpp
     src/minininjas_gamepad.cpp
     src/minininjas_fps_counter.cpp)
 if(MINININJAS_FULL_BUILD)

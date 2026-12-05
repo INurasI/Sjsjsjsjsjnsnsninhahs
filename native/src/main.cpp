@@ -28,6 +28,10 @@
 #include "minininjas_app.h"
 #include "minininjas_gamepad.h"
 
+REXCVAR_DEFINE_INT32(minininjas_fps_limit, 30, "MiniNinjas",
+                     "Guest frame-rate target: 30, 60, or 0 for uncapped (restart required)")
+    .range(0, 240);
+
 #ifdef MINININJAS_FULL_BUILD
 REXCVAR_DEFINE_BOOL(minininjas_native_ramp, false, "MiniNinjas",
                     "Enable experimental native VMX scale-and-add");

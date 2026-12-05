@@ -106,9 +106,10 @@
 
 ## 10. Келесі қадам (жүйелі)
 
-- [ ] SDK: render preset (720/540/432) + FSR cvar — ең үлкен жұмыс
-- [ ] Ядро детекциясы + thread affinity (native/src)
-- [ ] FPS кап 30/60 (FIFO/vsync) — лаунчерде
+- [x] Ядро детекциясы (`cpuinfo_max_freq`) + affinity — `native/src/minininjas_frame_pacing.cpp`, `minininjas_cpu_topology.cpp`
+- [x] FPS кап: cvar `minininjas_fps_limit` (30 по умолчанию, 60, 0=uncapped), `FrameLimiter` swap-хукке қосылды
+- [ ] SDK рендер масштабы (720/540/432 + FSR): **блокталған** — төмендè «11-бөлім»
+- [ ] FPS кап vsync/FIFO лаунчерде (қазір only cvar)
 - [ ] Turnip (adrenotools) — Adreno
 - [ ] CI: smoke-та компиляция тексеру, full-та xex URL
 
@@ -126,3 +127,26 @@
   сараланды (6 порт). Vulkan-only және render-scale шектеулері анықталды.
   Ашық шешімдер пайдаланушыға ұсынылды.
 - **2026-12-05 (2)** — Пайдаланушы шешімдері жазылды. Ядроларды пайдалану бойынша дәлелдер қосылды.
+
+## 11. Рендер масштабы туралы нақты шектеу (2026-12-05)
+
+SDK-да гостің рендер масштабы — тек **бүтін сан ≥ 1** (`resolution_scale`,
+`draw_resolution_scale_x/y`, `texture/cache.cpp:236`). Ол texture cache, render-target
+cache және resolve-шейдерлердегі (`*_scaled_cs`) жолдардың барлығына бекітілген.
+Сондықтан 75%/85% гостің рендерін **конфигурациямен** жасау мүмкін емес: 1280×720-ны
+кіші өлшемде рендерлеу үшін бөлшек масштабты барлық осы жолдарда енгізу керек.
+Бұл жеке жоба, ал құрылғыда тексеріле алмаймыз. Ұсыныс: алдымен 30 FPS капы
++ ядро affinity (қазір енгізілді), содан кейін рендер пресеттері жеке қадам ретінде.
+
+## 12. Өзгерістер (2026-12-05, ветка)
+
+- `native/src/minininjas_cpu_topology.{h,cpp}` — ядроларды клоктан ажырату (таза логика).
+- `native/src/minininjas_frame_pacing.{h,cpp}` — FPS кап + big-core affinity.
+- `native/src/minininjas_frame_clock.cpp` — swap хукінде `WaitForFrameSlot()`.
+- `native/src/minininjas_app.h`, `main.cpp` — cvar `minininjas_fps_limit`, `OnPreSetup`-та affinity және кап.
+- `native/CMakeLists.txt` — жаңа `.cpp` файлдар (smoke және full бірдей).
+- `native/tests/test_frame_pacing.cpp` — host тесті: 3+4+1 және 4+3+1 топологиялары, лимитер
+  (30 FPS: 5 кадр = 167 мс), uncapped, шекара мәндері. **Барлығы өтті.**
+
+Тексеру шектеулері: `pacing.cpp` тек синтаксис деңгейінде тексерілді (rex/logging заглушкасымен).
+Толық компиляцияны CI smoke-прогоны жасайды. Құрылғыда FPS өлшенбеген.

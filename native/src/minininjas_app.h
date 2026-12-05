@@ -28,12 +28,14 @@
 #include <string>
 
 #include "minininjas_fps_counter.h"
+#include "minininjas_frame_pacing.h"
 #include "minininjas_full_frame.h"
 #include "minininjas_gamepad.h"
 
 // A smoke build has no generated code: no native hooks and no guest memory to
 // patch. The app still runs, so the launcher and the native stack are
 // exercised end to end.
+REXCVAR_DECLARE(int32_t, minininjas_fps_limit);
 #ifdef MINININJAS_FULL_BUILD
 #include "minininjas_native.h"
 REXCVAR_DECLARE(bool, minininjas_native_ramp);
@@ -90,6 +92,9 @@ class MiniNinjasApp : public rex::ReXApp {
 
 
   void OnPreSetup(rex::RuntimeConfig& config) override {
+    // Before any guest thread exists, so they all inherit the big-core mask.
+    minininjas::pacing::ApplyBigCoreAffinity();
+    minininjas::pacing::Configure(REXCVAR_GET(minininjas_fps_limit));
 #ifdef MINININJAS_FULL_BUILD
     minininjas::cpu::EnableNativeRamp(REXCVAR_GET(minininjas_native_ramp));
     minininjas::cpu::EnableWorkerWait(REXCVAR_GET(minininjas_worker_wait));
