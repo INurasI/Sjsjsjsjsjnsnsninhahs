@@ -27,6 +27,9 @@ on:
       - '.github/workflows/android-project-apk.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: android-full-${{ github.ref }}
   cancel-in-progress: false
@@ -191,6 +194,8 @@ jobs:
       # the desktop path and failed.
       - name: Run codegen
         if: steps.codegen-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set +e
           scripts/generate.sh > codegen.log 2>&1
@@ -203,6 +208,12 @@ jobs:
             grep -E "error|Error|ERROR|fatal|FAILED|die|missing" codegen.log | head -n 12 | cut -c1-300 \
               | while IFS= read -r line; do echo "::error title=codegen::$line"; done
             tail -n 6 codegen.log | cut -c1-300 | while IFS= read -r line; do echo "::error title=codegen-end::$line"; done
+            # Annotations do not always reach the API, and the log blob host is
+            # unreachable from the sandbox. Post the tail as a commit comment.
+            { echo '## codegen failed (tail)'; echo '```'; tail -c 45000 codegen.log; echo '```'; } > codegen-comment.md
+            GH_TOKEN="${{ github.token }}" gh api -X POST \
+              "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+              -F body=@codegen-comment.md >/dev/null || echo "comment post failed"
             exit 1
           fi
 
