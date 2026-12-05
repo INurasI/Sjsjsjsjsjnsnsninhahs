@@ -494,7 +494,7 @@ docs/
   ANALYSIS.md              ← технический разбор исходников MNX и SDK
   BUILD.md                 ← как собрать локально и в CI
   SETTINGS.md              ← что игрок может менять и когда это вступает в силу
-  TESTING.md               ← как тестировать (пока не создан)
+  TESTING.md               ← что проверять на устройстве и как выглядит «правильно»
 native/tests/             ← хостовые тесты: настройки, ограничитель, бюджет кадра
 android/                   ← Gradle-проект APK (лаунчер + GameActivity)
 native/                    ← CMake: libmain.so, JNI, исходники порта
@@ -551,7 +551,8 @@ generated/                 ← результат codegen (git-ignored)
 **Что делать дальше (по порядку):**
 
 1. Поставить APK на устройство, импортировать файлы через лаунчер, смотреть
-   `adb logcat -s MiniNinjas ReXGlue SDL`.
+   `adb logcat -s MiniNinjas ReXGlue SDL`. Пошаговый список проверок с
+   ожидаемым результатом — в `docs/TESTING.md`.
 2. Проверить на устройстве: ADPF (строка «Performance hint» должна быть
    `on`), лимиты кадров, настройки, касания, масштаб рендера, профили GPU
    на Adreno, **Mali-G57** и Helio.
