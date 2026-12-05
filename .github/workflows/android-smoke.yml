@@ -154,8 +154,20 @@ jobs:
         env:
           MINININJAS_CCACHE: '1'
         run: |
+          set +e
           chmod +x scripts/*.sh android/gradlew
-          scripts/build_android_native.sh
+          # capture so the failure reason can be surfaced as annotations: the
+          # raw log host is not reachable from every client
+          scripts/build_android_native.sh > build.log 2>&1
+          status=$?
+          set -e
+          cat build.log
+          if [ "$status" -ne 0 ]; then
+            tail -120 build.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error title=build::$line"
+            done
+            exit 1
+          fi
 
       - name: Verify the APK
         run: |
