@@ -88,10 +88,15 @@ jobs:
           test -d "$SDL_JAVA"
           mkdir -p /tmp/javac-check
           set +e
+          # SDLActivity references SDLGenericMotionListener_API14, which lives in
+          # SDLControllerManager.java rather than in a file of its own. javac
+          # does not search the sourcepath for a class when the referring file
+          # was named explicitly, so every SDL source has to be listed too.
           javac -proc:none -d /tmp/javac-check \
                 -classpath "$PLATFORM_JAR" \
                 -sourcepath "android/app/src/main/java:$SDL_JAVA" \
-                android/app/src/main/java/com/minininjas/android/*.java > javac.log 2>&1
+                android/app/src/main/java/com/minininjas/android/*.java \
+                "$SDL_JAVA"/org/libsdl/app/*.java > javac.log 2>&1
           javac_status=$?
           set -e
           cat javac.log

@@ -102,10 +102,15 @@ jobs:
           SDL_JAVA="sdk/thirdparty/sdl3/android-project/app/src/main/java"
           test -d "$SDL_JAVA"
           mkdir -p /tmp/javac-check
+          # SDLActivity references SDLGenericMotionListener_API14, which lives in
+          # SDLControllerManager.java rather than in a file of its own. javac
+          # does not search the sourcepath for a class when the referring file
+          # was named explicitly, so every SDL source has to be listed too.
           javac -proc:none -d /tmp/javac-check \
                 -classpath "$PLATFORM_JAR" \
                 -sourcepath "android/app/src/main/java:$SDL_JAVA" \
-                android/app/src/main/java/com/minininjas/android/*.java
+                android/app/src/main/java/com/minininjas/android/*.java \
+                "$SDL_JAVA"/org/libsdl/app/*.java
           echo "launcher sources compile cleanly"
 
       - name: Install Android SDK components
