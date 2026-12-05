@@ -90,41 +90,23 @@ jobs:
           sudo apt-get install -y ninja-build clang lld ccache
 
       - name: Compile the launcher Java sources
-        # The APK build compiles these anyway, but not before spending ten
-        # minutes on the native side. javac on its own catches a typo in a
-        # minute: no Android classes needed if we stub what the sources touch,
-        # so this compiles only the two files that have no framework imports
-        # beyond what a plain javac will accept with -sourcepath.
+        # javac in a minute instead of discovering a typo after the ten-minute
+        # native build. SDL's Java is on the sourcepath so SDLActivity resolves
+        # as a real superclass: without it, every @Override in GameActivity
+        # reports "does not override a supertype method", which looks like a bug
+        # in our code and is not one.
         run: |
           set -euo pipefail
-          # A syntax-only pass: -proc:none, no class output, no classpath.
-          # Anything that needs android.* is resolved from the platform jar.
           PLATFORM_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
           test -f "$PLATFORM_JAR"
+          SDL_JAVA="sdk/thirdparty/sdl3/android-project/app/src/main/java"
+          test -d "$SDL_JAVA"
           mkdir -p /tmp/javac-check
-          # javac exits non-zero whenever anything is unresolved, and with
-          # pipefail + tee that would abort the step before the log is read.
-          # So the exit status is captured and judged below instead.
-          set +e
           javac -proc:none -d /tmp/javac-check \
                 -classpath "$PLATFORM_JAR" \
-                -sourcepath android/app/src/main/java \
-                android/app/src/main/java/com/minininjas/android/*.java > javac.log 2>&1
-          javac_status=$?
-          set -e
-          cat javac.log
-          if [ "$javac_status" -eq 0 ]; then
-            echo "launcher sources compile cleanly"
-          else
-            # SDLActivity is supplied by SDL's own Java sources, which Gradle
-            # adds to the classpath later; its absence here is expected. Any
-            # other error is a real one.
-            if grep "error:" javac.log | grep -qv "org.libsdl.app"; then
-              echo "javac reported errors unrelated to SDLActivity"
-              exit 1
-            fi
-            echo "only SDLActivity is unresolved, as expected"
-          fi
+                -sourcepath "android/app/src/main/java:$SDL_JAVA" \
+                android/app/src/main/java/com/minininjas/android/*.java
+          echo "launcher sources compile cleanly"
 
       - name: Install Android SDK components
         run: |
