@@ -178,12 +178,16 @@ jobs:
 
       - name: Verify the APK
         run: |
-          APK=android/app/build/outputs/apk/release/app-release.apk
-          if [ ! -f "$APK" ]; then
-            echo "::error title=apk::no APK at $APK"
-            find android/app/build/outputs -name '*.apk' 2>/dev/null || true
+          # The build script checks a fixed name, but AGP appends -unsigned when
+          # no signing config matches, so locate whatever was actually produced
+          # rather than assuming.
+          APK=$(find android/app/build/outputs/apk -name '*.apk' -type f 2>/dev/null | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error title=apk::no APK under android/app/build/outputs/apk"
+            find android/app/build/outputs -maxdepth 4 -type d 2>/dev/null | head -20 || true
             exit 1
           fi
+          echo "APK: $APK"
           unzip -l "$APK" | tee apk-contents.txt
           ls -lh "$APK"
           # What has to be inside: the game, SDL, the GPU plugin the loader
@@ -208,7 +212,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: minininjas-android-smoke-arm64
-          path: android/app/build/outputs/apk/release/app-release.apk
+          # Wildcard: the file is app-release.apk when signed, app-release-unsigned.apk
+          # otherwise, and either is a valid artifact to install by hand.
+          path: android/app/build/outputs/apk/release/*.apk
           retention-days: 14
 
       - name: Upload build logs on failure

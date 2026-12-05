@@ -135,6 +135,18 @@ log "staged $staged native libraries in $jni_dir"
 log "packaging (assemble${variant^})"
 (cd android && ./gradlew --no-daemon "assemble${variant^}")
 
-apk="android/app/build/outputs/apk/$variant/app-$variant.apk"
-[ -f "$apk" ] || die "APK was not produced at $apk"
-log "APK: $repo_root/$apk"
+# AGP names the file app-<variant>.apk when a signing config applies and
+# app-<variant>-unsigned.apk when none does. Both are useful (an unsigned APK
+# can be signed and installed by hand), so accept either instead of demanding
+# the signed name.
+apk=$(find "android/app/build/outputs/apk/$variant" -name '*.apk' -type f 2>/dev/null | head -n 1)
+[ -n "$apk" ] || die "APK was not produced under android/app/build/outputs/apk/$variant"
+case "$apk" in
+  *unsigned.apk)
+    log "APK is UNSIGNED (no signing config): $repo_root/$apk"
+    log "install with: apksigner sign --ks <your.jks> $apk"
+    ;;
+  *)
+    log "APK: $repo_root/$apk"
+    ;;
+esac
