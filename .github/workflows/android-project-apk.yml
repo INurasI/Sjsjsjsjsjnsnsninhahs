@@ -208,6 +208,9 @@ jobs:
           CC: clang
           CXX: clang++
           REXGLUE_FORCE_HEADLESS: '1'
+          # The host tool uses SSSE3 intrinsics (memory.cpp); x86-64-v3 enables them.
+          CFLAGS: -march=x86-64-v3
+          CXXFLAGS: -march=x86-64-v3
         run: |
           set +e
           scripts/generate.sh > codegen.log 2>&1
