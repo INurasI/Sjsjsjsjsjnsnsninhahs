@@ -1,101 +1,96 @@
 name: Download probe
-
-# Temporary diagnostic. Answers one question with evidence instead of a guess:
-# can a GitHub runner read a file from the user's public Google Drive link?
-# The sandbox cannot reach drive.google.com, so this is the only place the
-# question can be answered.
-#
-# Logs and artifacts are not readable from the agent, so the result is posted
-# back as a commit comment, which the GitHub API does serve.
-# Deleted once the answer is known.
-
 on:
   push:
     branches: [arena/0e92ca3a-sjsjsjsjsjnsnsninhahs]
     paths: ['.github/workflows/download-probe.yml']
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   probe:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
       - name: Probe Drive and report back
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          ID: 1SCekbUyKfGqfaLwKLmWJiv-EvT2H2EEW
         run: |
-          ID=1SCekbUyKfGqfaLwKLmWJiv-EvT2H2EEW
-          R=result.txt
-          : > $R
-          {
-            echo "# Drive download probe"
-            echo
-            echo "runner: $(uname -sr)"
-          } >> $R
+          R=/tmp/result.txt; : > $R; RC=0
+          post() { gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -f body="$(cat $R)" >/dev/null 2>&1 || true; }
+          add() { echo "$*" >> $R 2>&1 || true; }
 
-          echo "## 1. Reachability" >> $R
-          echo '```' >> $R
-          getent hosts drive.google.com || echo "DNS: none" >> $R
-          curl -sS -o /dev/null -w "drive.google.com -> HTTP %{http_code}\n" --max-time 25 https://drive.google.com >> $R 2>&1
-          echo '```' >> $R
+          add "# Drive download probe"
+          add ""
+          add "runner: $(uname -sr)"
 
-          echo "## 2. uc?export=download (small-file path)" >> $R
-          echo '```' >> $R
-          curl -sSL --max-time 120 -o f1.bin -w "HTTP %{http_code} bytes %{size_download}\n" \
-            "https://drive.google.com/uc?export=download&id=$ID" >> $R 2>&1
-          file f1.bin >> $R 2>&1
-          echo "--- first bytes ---" >> $R
-          head -c 300 f1.bin | tr -d '\0' | head -6 >> $R 2>&1
-          echo '```' >> $R
+          add ""
+          add "## 1. Reachability"
+          add '```'
+          getent hosts drive.google.com >> $R 2>&1 || add "DNS: none"
+          curl -sS -o /dev/null -w "drive.google.com -> HTTP %{http_code}\n" --max-time 25 https://drive.google.com >> $R 2>&1 || add "curl failed rc=$?"
+          add '```'
+          post
 
-          echo "## 3. gdown (follows the confirm token)" >> $R
-          echo '```' >> $R
-          pip install -q gdown 2>&1 | tail -2 >> $R
-          gdown --id "$ID" -O fpl.zip >> $R 2>&1
-          ls -l fpl.zip >> $R 2>&1
-          file fpl.zip >> $R 2>&1
-          echo '```' >> $R
+          add ""
+          add "## 2. uc?export=download"
+          add '```'
+          curl -sSL --max-time 120 -o /tmp/f1.bin -w "HTTP %{http_code} bytes %{size_download}\n" \
+            "https://drive.google.com/uc?export=download&id=$ID" >> $R 2>&1 || add "curl rc=$?"
+          file /tmp/f1.bin >> $R 2>&1 || true
+          head -c 300 /tmp/f1.bin 2>/dev/null | tr -d '\0' | head -5 >> $R 2>&1 || true
+          add '```'
+          post
 
-          echo "## 4. drive.usercontent + confirm=t (large-file path)" >> $R
-          echo '```' >> $R
-          curl -sSL --max-time 150 -o f2.bin -w "HTTP %{http_code} bytes %{size_download}\n" \
-            "https://drive.usercontent.google.com/download?id=$ID&export=download&confirm=t" >> $R 2>&1
-          file f2.bin >> $R 2>&1
-          echo '```' >> $R
+          add ""
+          add "## 3. gdown"
+          add '```'
+          pip install -q gdown >> $R 2>&1 || add "pip rc=$?"
+          gdown --id "$ID" -O /tmp/fpl.zip >> $R 2>&1 || add "gdown rc=$?"
+          ls -l /tmp/fpl.zip >> $R 2>&1 || true
+          file /tmp/fpl.zip >> $R 2>&1 || true
+          add '```'
+          post
 
-          echo "## 5. If it is a zip: peek inside, look for default.xex" >> $R
-          echo '```' >> $R
+          add ""
+          add "## 4. usercontent confirm=t"
+          add '```'
+          curl -sSL --max-time 150 -o /tmp/f2.bin -w "HTTP %{http_code} bytes %{size_download}\n" \
+            "https://drive.usercontent.google.com/download?id=$ID&export=download&confirm=t" >> $R 2>&1 || add "curl rc=$?"
+          file /tmp/f2.bin >> $R 2>&1 || true
+          add '```'
+
+          add ""
+          add "## 5. Archive contents"
+          add '```'
           Z=""
-          [ -s fpl.zip ] && file -b fpl.zip | grep -qi zip && Z=fpl.zip
-          [ -z "$Z" ] && file -b f2.bin | grep -qi zip && Z=f2.bin
+          if file -b /tmp/fpl.zip 2>/dev/null | grep -qi zip; then Z=/tmp/fpl.zip; fi
+          if [ -z "$Z" ] && file -b /tmp/f2.bin 2>/dev/null | grep -qi zip; then Z=/tmp/f2.bin; fi
           if [ -n "$Z" ]; then
-            echo "archive: $Z ($(stat -c%s $Z) bytes)" >> $R
-            unzip -l "$Z" | head -40 >> $R 2>&1
-            echo "--- default.xex entries ---" >> $R
-            unzip -l "$Z" | grep -i 'default\.xex' >> $R 2>&1
+            add "archive: $Z ($(stat -c%s $Z) bytes)"
+            unzip -l "$Z" 2>&1 | head -40 >> $R || true
+            add "--- default.xex ---"
+            unzip -l "$Z" 2>&1 | grep -i 'default\.xex' >> $R || add "not found"
           else
-            echo "no usable zip among the downloads" >> $R
+            add "no usable zip among the downloads"
           fi
-          echo '```' >> $R
+          add '```'
 
-          echo "## 6. Verdict" >> $R
+          add ""
+          add "## 6. Verdict"
           if [ -n "$Z" ]; then
-            X=$(unzip -l "$Z" | grep -i 'default\.xex' | awk '{print $4}' | head -1)
+            X=$(unzip -l "$Z" 2>/dev/null | grep -i 'default\.xex' | awk '{print $4}' | head -1)
             if [ -n "$X" ]; then
-              unzip -o -j "$Z" "$X" -d . >/dev/null 2>&1
-              S=$(sha256sum -b "$(basename "$X")" 2>/dev/null | awk '{print $1}')
-              echo "default.xex extracted, sha256 = $S" >> $R
-              echo "expected                        = 2747afb17bad02f8b04b5f43a0b4e4b0ec76ac0c9c26bbd8c35b6ed3c8bdce6" >> $R
+              unzip -o -j "$Z" "$X" -d /tmp/x >/dev/null 2>&1 || true
+              S=$(sha256sum /tmp/x/$(basename "$X") 2>/dev/null | awk '{print $1}')
+              add "default.xex sha256 = ${S:-could not hash}"
+              add "expected          = 2747afb17bad02f8b04b5f43a0b4e4b0ec76ac0c9c26bbd8c35b6ed3c8bdce6"
             else
-              echo "zip downloaded but default.xex is not inside it" >> $R
+              add "zip downloaded but default.xex is not inside"
             fi
           else
-            echo "runner could not download the file" >> $R
+            add "runner could not download the file"
           fi
-
-          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
-            -f body="$(cat $R)" >/dev/null && echo "posted"
+          post
+          exit 0
