@@ -155,93 +155,40 @@ jobs:
           MINININJAS_CCACHE: '1'
         run: |
           chmod +x scripts/*.sh android/gradlew
-          # Capture so the failure reason can be surfaced as annotations: the
-          # raw log host is not reachable from every client.
+
+          # Capture the build so a failure can be reported where it is readable:
+          # the Actions log is served from a blob host that some clients cannot
+          # reach, while annotations come back with the run itself.
           #
-          # `set +e` wraps only the call. It used to start before chmod and the
-          # `status=$?` line was followed by `set -e` without re-raising, which
-          # is how a compile failure at [767/823] showed up as a green
-          # "Build APK" step and only failed later on a missing APK.
+          # set +e wraps only this call. Leaving it on made a failed compile
+          # report a green step, because the exit status was never re-raised.
           status=0
           set +e
           scripts/build_android_native.sh > build.log 2>&1
           status=$?
           set -e
           cat build.log
-          echo "build script exit status: $status"
-          if [ "$status" -ne 0 ]]; then
-            # Annotations are what is readable from a client that cannot reach
-            # the log host, so send the lines that actually explain the failure
-            # first: compiler errors, then the tail.
-            grep -nE "error:|Error|FAILED|fatal|undefined reference|cannot find" build.log \
-              | head -60 | while IFS= read -r line; do
-                echo "::error title=build::$line"
-              done
-            # Annotations are capped per step, so send the last few lines only,
-            # and skip clang warning blocks: they crowd out what came after.
-            # Reverse, take 5, reverse back: send only the very last lines.
-            # An earlier attempt filtered warnings with a regex that did not
-            # match what clang actually printed, so the same block came back.
-            tac build.log | head -5 | tac | nl -ba | while IFS= read -r line; do
-              echo "::error title=build-end::$line"
-            done
-            echo "::error title=build-stats::log has $(wc -l < build.log) lines"
-            exit 1
-          fi
 
-      - name: Show what the build actually did
-        if: always()
-        run: |
-          # The APK is produced by a shell script whose output was captured in
-          # build.log. Print its tail as annotations regardless of outcome, so
-          # "the build passed but there is no APK" can be diagnosed instead of
-          # guessed at.
-          if [ -f build.log ]; then
-            echo "build.log lines: $(wc -l < build.log)"
-            # The raw tail, unfiltered: a filtered view already hid the answer
-            # once. These are the last lines the script produced, so whatever
-            # stopped it is among them.
-            # 40 lines was not enough: the log is long and its last 40 lines are
-            # all clang warnings, which is why every attempt so far returned the
-            # same block. Send the literal last 4 and the count.
-            tac build.log | head -4 | tac | nl -ba | while IFS= read -r line; do
-              echo "::notice title=build-very-end::$line"
-            done
-            echo "::notice title=build-lines::$(wc -l < build.log) lines total"
-            # The tail showed 'ninja: build stopped: subcommand failed', so the
-            # compiler error is somewhere above, not at the end. clang always
-            # writes 'N errors generated' last for a failing unit; print that
-            # line and the context around it.
-            # Only the lines that say 'error' - no context, no warnings.
-            # GitHub allows about 20 annotations per step, so context lines
-            # crowd out the actual message. These few lines are the message.
+          if [ "$status" -ne 0 ]; then
+            # Annotations are capped at about twenty per step, so send the
+            # compiler's own error lines only - no warnings, no context.
             if grep -qE ": error:|error: " build.log; then
               grep -E ": error:|error: " build.log | head -8 | cut -c1-380 \
                 | while IFS= read -r line; do
-                    echo "::error title=ERR::$line"
+                    echo "::error title=build::$line"
                   done
-            else
-              echo "::error title=ERR::no line containing 'error:' at all"
             fi
-            echo "--- does the log mention gradle at all? ---"
-            if grep -qi "gradlew\|Task :app:assemble" build.log; then
-              echo "::notice title=build-tail::gradle ran"
-            else
-              echo "::warning title=build-tail::gradle never ran -- the script stopped before packaging"
-            fi
-          else
-            echo "::error title=build-log::no build.log was written"
+            # The last few lines say how far the build got.
+            tac build.log | head -4 | tac | nl -ba | while IFS= read -r line; do
+              echo "::error title=build-end::$line"
+            done
+            exit 1
           fi
-          echo "--- any apk anywhere ---"
-          find android -name '*.apk' 2>/dev/null | head -10 || true
-          echo "--- jniLibs staged ---"
-          ls -la android/app/src/main/jniLibs/arm64-v8a/ 2>/dev/null || true
 
       - name: Verify the APK
         run: |
-          # The build script checks a fixed name, but AGP appends -unsigned when
-          # no signing config matches, so locate whatever was actually produced
-          # rather than assuming.
+          # AGP appends -unsigned when no signing config matches, so locate
+          # whatever was actually produced rather than assuming a name.
           APK=$(find android/app/build/outputs/apk -name '*.apk' -type f 2>/dev/null | head -n 1)
           if [ -z "$APK" ]; then
             echo "::error title=apk::no APK under android/app/build/outputs/apk"
