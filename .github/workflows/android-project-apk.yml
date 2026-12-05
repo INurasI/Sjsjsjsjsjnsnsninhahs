@@ -368,6 +368,7 @@ jobs:
           name: build-logs-full
           path: |
             build.log
+            codegen.log
             javac.log
             build/android-arm64-*/**/*.log
             apk-contents.txt
