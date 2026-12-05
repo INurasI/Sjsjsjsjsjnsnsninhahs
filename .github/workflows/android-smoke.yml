@@ -201,9 +201,13 @@ jobs:
             # The raw tail, unfiltered: a filtered view already hid the answer
             # once. These are the last lines the script produced, so whatever
             # stopped it is among them.
-            tail -40 build.log | while IFS= read -r line; do
-              echo "::notice title=build-tail::$line"
+            # 40 lines was not enough: the log is long and its last 40 lines are
+            # all clang warnings, which is why every attempt so far returned the
+            # same block. Send the literal last 4 and the count.
+            tac build.log | head -4 | tac | nl -ba | while IFS= read -r line; do
+              echo "::notice title=build-very-end::$line"
             done
+            echo "::notice title=build-lines::$(wc -l < build.log) lines total"
             echo "--- does the log mention gradle at all? ---"
             if grep -qi "gradlew\|Task :app:assemble" build.log; then
               echo "::notice title=build-tail::gradle ran"
