@@ -19,9 +19,16 @@ import java.io.File;
  * that calls {@code SDL_main}, because the SDK reads them while building its
  * filesystem layout.
  *
- * <p>The library list is SDL's default on purpose: {@code SDL3} first (it must
- * be loaded before anything that links it) and then {@code main}, which is our
- * {@code libmain.so}. SDL resolves {@code SDL_main} inside it.
+ * <p>Load order is explicit and matters. {@code SDL3} first, because everything
+ * links it. Then {@code rexruntime}, because {@code libmain.so} has it as a
+ * DT_NEEDED entry: bionic can only resolve that name from inside the app's own
+ * linker namespace, which is what System.loadLibrary establishes. Last comes
+ * {@code main}, which holds {@code SDL_main}.
+ *
+ * <p>{@code librexgpu-xenos.so} is deliberately NOT in this list. The runtime
+ * dlopen()s it by soname after {@code main} has started; loading it early puts
+ * it in a different class-loader namespace, and the plugin loader then cannot
+ * find it. Dantes-inferno-Android documents the same split.
  */
 public class GameActivity extends SDLActivity {
 
@@ -120,6 +127,8 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected String[] getLibraries() {
-        return new String[]{"SDL3", "main"};
+        // c++_shared is pulled in by the linker as a DT_NEEDED of everything
+        // below it, so it does not need naming here; SDL3 and rexruntime do.
+        return new String[]{"SDL3", "rexruntime", "main"};
     }
 }

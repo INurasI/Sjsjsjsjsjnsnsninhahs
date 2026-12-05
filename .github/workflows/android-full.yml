@@ -147,6 +147,21 @@ jobs:
       # Codegen takes 10-25 minutes and its output depends only on
       # default.xex + the manifest + the templates. Caching it makes rebuilds
       # after a port-code change fast.
+      # The codegen resolves [entrypoint] file_path against the manifest's own
+      # directory (native/), so it reads ../game/default.xex. A Drive download
+      # extracted into game/Fpl/ instead, which the manifest cannot see, so
+      # bridge it here rather than making the user flatten their archive.
+      - name: Make default.xex visible to codegen
+        run: |
+          if [ ! -e game/default.xex ]; then
+            found=$(find game -maxdepth 3 -name 'default.xex' -type f | head -n 1)
+            if [ -n "$found" ]; then
+              echo "bridging $found -> game/default.xex"
+              ln -sf "$(realpath --relative-to=game "$found")" game/default.xex
+            fi
+          fi
+          ls -l game/default.xex
+
       - name: Cache generated C++ sources
         id: codegen-cache
         uses: actions/cache@v4
@@ -201,6 +216,11 @@ jobs:
       - name: Build APK
         env:
           MINININJAS_CCACHE: '1'
+          # A monotonic versionCode is what lets a new build install over an
+          # old one. It was hardcoded to 1, and the comment claiming CI
+          # overrides it was false - no workflow ever set it.
+          MINININJAS_VERSION_CODE: ${{ github.run_number }}
+          MINININJAS_VERSION_NAME: '0.1.${{ github.run_number }}'
         run: |
           chmod +x scripts/*.sh android/gradlew
 
@@ -227,6 +247,38 @@ jobs:
             exit 1
           fi
 
+      - name: Check every DT_NEEDED library is packaged
+        # The list above can only check the names someone remembered to write
+        # down. This reads the actual dependency table out of each .so and
+        # fails when a library the loader will demand is not in the APK. A
+        # missing DT_NEEDED entry shows up on a phone as "dlopen failed" at
+        # startup, which is exactly the failure that costs a round trip.
+        run: |
+          mkdir -p apk-libs
+          unzip -o -q "$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)" \
+                'lib/arm64-v8a/*' -d apk-libs
+          NM=$(find "$ANDROID_NDK_HOME" -name llvm-readelf -type f | head -n 1)
+          [ -n "$NM" ] || { echo "::error::llvm-readelf not found in the NDK"; exit 1; }
+          packaged=$(ls apk-libs/lib/arm64-v8a/ | sort)
+          echo "packaged: $(echo $packaged | tr '\n' ' ')"
+          # System libraries Android always provides; anything else must ship.
+          system_re='^(libc|libm|libdl|liblog|libandroid|libEGL|libGLESv[0-9]|libvulkan|libz|libstdc\+\+|libjnigraphics|libOpenSLES|libaaudio|libmediandk|libnativewindow|libcamera2ndk)\.so$'
+          missing=""
+          for so in apk-libs/lib/arm64-v8a/*.so; do
+            for need in $("$NM" -d "$so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+              if echo "$need" | grep -qE "$system_re"; then continue; fi
+              if ! echo "$packaged" | grep -qx "$need"; then
+                echo "::error title=deps::$(basename "$so") needs $need, which is not in the APK"
+                missing="$missing $need"
+              fi
+            done
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=deps::APK cannot start: missing$missing"
+            exit 1
+          fi
+          echo "every DT_NEEDED library is present"
+
       - name: Verify the APK
         run: |
           # AGP appends -unsigned when no signing config matches.
@@ -239,9 +291,15 @@ jobs:
           unzip -l "$APK" | tee apk-contents.txt
           ls -lh "$APK"
 
+          # Every shared object the runtime actually needs, checked by name.
+          # librexruntime.so was missing from this list: libmain.so links it
+          # directly (target_link_libraries(main PRIVATE rex::runtime) ->
+          # DT_NEEDED), so an APK without it cannot start at all. Rayman
+          # Origins, F1 2012 and Call of Duty 3 all ship it the same way.
           missing=""
           for entry in lib/arm64-v8a/libmain.so \
                        lib/arm64-v8a/libSDL3.so \
+                       lib/arm64-v8a/librexruntime.so \
                        lib/arm64-v8a/librexgpu-xenos.so \
                        lib/arm64-v8a/libc++_shared.so; do
             if grep -q "$entry" apk-contents.txt; then

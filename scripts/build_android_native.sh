@@ -165,9 +165,11 @@ log "staged $staged native libraries in $jni_dir"
 # supplies it, and it has to be packaged next to the libraries that link it.
 # Nothing in the project copied it, so the APK was missing libc++_shared.so
 # and would have failed to start on a device.
-cxx_shared=$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" \
-              -path "*aarch64-linux-android/libc++_shared.so" 2>/dev/null | head -n 1)
-[ -n "$cxx_shared" ] || die "libc++_shared.so not found in $ANDROID_NDK_HOME"
+# The sysroot path differs between NDK releases (the aarch64-linux-android
+# triple moved), so search for the file rather than hardcoding where it lives.
+cxx_shared=$(find "$ANDROID_NDK_HOME" -name libc++_shared.so -path "*aarch64*" 2>/dev/null | head -n 1)
+[ -n "$cxx_shared" ] || cxx_shared=$(find "$ANDROID_NDK_HOME" -name libc++_shared.so 2>/dev/null | head -n 1)
+[ -n "$cxx_shared" ] || die "libc++_shared.so not found anywhere in $ANDROID_NDK_HOME"
 cp -f "$cxx_shared" "$jni_dir/"
 log "staged $(basename "$cxx_shared") from the NDK"
 

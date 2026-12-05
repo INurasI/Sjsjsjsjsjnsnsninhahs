@@ -45,13 +45,36 @@ android {
         }
     }
 
+    // One fixed key, committed to the repository on purpose (see .gitignore).
+    //
+    // Gradle's built-in "debug" config generates ~/.android/debug.keystore when
+    // it is missing, so every CI runner signed with a *different* key. Android
+    // then refuses to install a second build over the first and reports it as
+    // "App not installed", which is exactly what happened. A committed key is
+    // not a secret in any meaningful sense: it is a throwaway identity for a
+    // hobby port, it signs nothing else, and the alternative was an APK users
+    // could not upgrade.
+    signingConfigs {
+        release {
+            storeFile file('../minininjas-debug.p12')  // relative to android/app
+            storeType 'PKCS12'
+            storePassword 'minininjas'
+            keyAlias 'minininjas'
+            keyPassword 'minininjas'
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            // Signed with the debug key: this is a hobby port distributed as
-            // an APK, and a stable key lets users upgrade in place (their
-            // imported game data and settings survive). Never publish this.
-            signingConfig signingConfigs.debug
+            // Signed with the project's own key so builds are upgradeable.
+            // This is not a distribution identity: never use it elsewhere.
+            signingConfig signingConfigs.release
+        }
+        debug {
+            // Debug builds share the same key, so switching between a debug
+            // and a release APK does not force an uninstall either.
+            signingConfig signingConfigs.release
         }
     }
 
