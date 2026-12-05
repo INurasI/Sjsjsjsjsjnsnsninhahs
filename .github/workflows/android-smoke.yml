@@ -179,10 +179,12 @@ jobs:
               done
             # Annotations are capped per step, so send the last few lines only,
             # and skip clang warning blocks: they crowd out what came after.
-            grep -vE "warning:|^\s*\||^\s*[0-9]+ \||\^|In file included" build.log \
-              | tail -12 | while IFS= read -r line; do
-                [ -n "$line" ] && echo "::error title=build-tail::$line"
-              done
+            # Reverse, take 5, reverse back: send only the very last lines.
+            # An earlier attempt filtered warnings with a regex that did not
+            # match what clang actually printed, so the same block came back.
+            tac build.log | head -5 | tac | nl -ba | while IFS= read -r line; do
+              echo "::error title=build-end::$line"
+            done
             echo "::error title=build-stats::log has $(wc -l < build.log) lines"
             exit 1
           fi
