@@ -7,10 +7,13 @@
 // under the identifier the SDL entry point looks up; the identifier must match
 // REX_ANDROID_APP_ID in native/CMakeLists.txt.
 //
-// Everything the Java launcher knows (where the imported game tree lives, which
-// shader library to use) arrives through the MinininjasAndroid.set* natives
-// below before SDL_main runs. Environment variables are accepted as well so a
-// plain `adb shell am start` debug run works without the launcher.
+// Everything the Java launcher knows -- where the imported game tree lives and
+// which folder belongs to the app -- arrives through the MiniNinjasNative.set*
+// natives below before SDL_main runs. No shader library is passed: the Vulkan
+// backend translates the game's Xenos microcode to SPIR-V at run time, so the
+// Switch port's prebuilt .dslib is not used on Android (ADR-014). Environment
+// variables are accepted as well so a plain `adb shell am start` debug run works
+// without the launcher.
 
 #include "minininjas_init.h"
 

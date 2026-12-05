@@ -230,6 +230,7 @@ static const std::unordered_map<int, Builder>& GetDispatchTable() {
       {PPC_INST_LWBRX, build_lwbrx},
       {PPC_INST_LD, build_ld},
       {PPC_INST_LDU, build_ldu},
+      {PPC_INST_LDBRX, build_ldbrx},
       {PPC_INST_LDX, build_ldx},
       {PPC_INST_LDUX, build_ldux},
       {PPC_INST_LWARX, build_lwarx},

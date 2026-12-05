@@ -299,6 +299,7 @@ bool build_lwzx(BuilderContext& ctx);
 // Doubleword loads
 bool build_ld(BuilderContext& ctx);
 bool build_ldu(BuilderContext& ctx);
+bool build_ldbrx(BuilderContext& ctx);
 bool build_ldx(BuilderContext& ctx);
 bool build_ldux(BuilderContext& ctx);
 

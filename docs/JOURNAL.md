@@ -9,6 +9,49 @@
 ```
 Новые записи — **сверху**.
 
+## 2026-12-05 — Этап 3: аудит качества порта
+
+### Метод
+Не «на глаз», а проверками: компиляция каждого сгенерированного файла,
+сверка объявлений с реализациями, сверка Java ↔ JNI, сверка вызовов CMake с
+реальным API SDK, сверка каждого включённого заголовка с содержимым SDK.
+
+### Результаты проверок
+| Проверка | Итог |
+|---|---|
+| 98 `.cpp` из `generated/` | **0 ошибок** |
+| `minininjas_native/worker_barrier/coroutines.cpp` | **0 ошибок** |
+| `main.cpp` с заглушкой `jni.h` | **0 ошибок** |
+| Java native (3) ↔ JNI экспорт (3) | совпадают |
+| `rexglue_configure_target`, `rexglue_apply_target_settings` | есть в SDK |
+| 3 подменяемые функции (`sub_82*`) | есть в `generated/` |
+| 5 «мёртвых» заголовков | не подключены, статус задокументирован |
+
+### Найдено и исправлено
+1. **`EnableBuiltinOverlays()` — метода нет в SDK.** Класс с `override` не
+   скомпилировался бы: ошибка «marked override, but does not override».
+   Заменено на `CreateAchievementsOverlay()` → `nullptr` (штатный механизм SDK).
+2. **`chrono.h`: условие по платформе не покрывало libstdc++.** Условие было
+   `__APPLE__ || __ANDROID__ || _LIBCPP_VERSION`. У libstdc++ 12
+   `__cpp_lib_chrono == 201611L`, `clock_time_conversion` нет — падение.
+   Заменено на `#if !defined(__cpp_lib_chrono) || __cpp_lib_chrono < 201907L`,
+   то есть на проверку наличия API, а не платформы.
+3. **`ldbrx` не была реализована.** `REX_UNIMPLEMENTED` — это `throw`, значит
+   падение при первом вызове; все 7 мест внутри `sub_82261480`, и она вызывается.
+   Реализована в `sdk/src/codegen/builders/memory.cpp` по образцу `build_lwbrx`.
+   После перегенерации — **0 предупреждений** (было 7).
+4. **`ffmpeg-overlay/parser_list.c` и `bsf_list.c` отсутствовали** — мой
+   `.gitignore` (убрал `!FFmpeg/`) заодно выкинул два файла overlay, из-за чего
+   CMake не конфигурировался. Восстановлены по паттерну `codec_list.c`.
+5. Устаревший комментарий в `main.cpp` («which shader library to use») — код
+   удалён ещё в ADR-014.
+
+### Известный долг
+5 заголовков из Switch-порта не подключены. У `minininjas_spirv_input.h` и
+`shader_microcode_match.h` зависимость `rex/x360/shader_entry.h`, которой в
+SDK v0.10.0 нет — как есть они не соберутся. Это зафиксировано пометками в
+самих файлах и таблицей в `docs/ANALYSIS.md`, а не спрятано.
+
 ## 2026-12-05 — Этап 2: кодоген прошёл на реальном default.xex
 
 ### Главное

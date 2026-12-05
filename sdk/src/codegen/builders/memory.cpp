@@ -181,6 +181,22 @@ bool build_lwbrx(BuilderContext& ctx) {
 // Doubleword Loads
 //=============================================================================
 
+// ldbrx is the doubleword counterpart of lwbrx: load eight bytes from the
+// effective address, then reverse their order. Guest memory is big-endian and
+// REX_LOAD_U64 already performs one 64-bit byte swap on the way in, so the
+// loaded value comes out in big-endian order and reversing it once more yields
+// the little-endian value the guest expects -- exactly what lwbrx does with a
+// 32-bit swap around REX_LOAD_U32.
+bool build_ldbrx(BuilderContext& ctx) {
+  ctx.print("\t{}.u64 = __builtin_bswap64({}(",
+            ctx.r(ctx.insn.operands[0]),
+            ctx.mmio_check_x_form() ? "REX_MM_LOAD_U64" : "REX_LOAD_U64");
+  if (ctx.insn.operands[1] != 0)
+    ctx.print("{}.u32 + ", ctx.r(ctx.insn.operands[1]));
+  ctx.println("{}.u32));", ctx.r(ctx.insn.operands[2]));
+  return true;
+}
+
 bool build_ld(BuilderContext& ctx) {
   ctx.emit_load_d_form("REX_LOAD_U64", "u64");
   return true;

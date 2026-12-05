@@ -64,12 +64,15 @@ Xenos в SPIR-V → Vulkan. HLE ядра — прямые вызовы, не э�
      (Dante's Inferno → NFSMW → Mini Ninjas), но сдаёт `generated/` (118 МБ) в git.
    - `Gl1ch5555/f1-2012-android` — показывает **smoke-режим CI без игровых файлов**
      (сборка оболочки + SDK с заглушкой `PPCImageConfig`).
-7. **Игровых файлов у нас НЕТ.** `default.xex` (SHA-256
-   `2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6`, 7 712 768 байт)
-   пользователь должен дать сам (легальная копия). Проверено: в Google Drive пользователя
-   `default.xex` **нет** (есть только TMNT.zip, это не то). Без `.xex` нельзя запустить
-   `rexglue codegen`, значит нельзя собрать финальный рабочий APK — **только smoke-сборку**
-   оболочки. Это записано в `docs/STATUS.md` как BLOCKER.
+7. **Файлы игры ЕСТЬ и проверены (2026-12-05).** Пользователь прислал `Fpl.zip`
+   (21 322 089 байт) — распакованные файлы диска. `default.xex` = 7 712 768 байт,
+   SHA-256 `2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6` —
+   **совпал полностью**. На месте `scenes/` (frontend 4 МБ + загрузочные экраны),
+   `$SystemUpdate/`. Пусто: `movies/`, `scenes/Locations/` — пользователь
+   предупредил, что папки больше 1 ГБ он не загружал.
+   **Следствие:** `scripts/generate.sh` прошёл до конца, `generated/` содержит
+   99 единиц трансляции. Это снимает BLOCKER из `docs/STATUS.md`.
+   Файлы лежат в `game/` и в git НЕ попадают (`.gitignore`).
 8. **Артефакты релиза MNX v1.0.8** (`mini-ninjas.nro`, 42 МБ) содержат рекомпилированный
    код игры и под GPL-3.0 не переиспользуются.
    Шейдерный пакет `minininjas_shaders.dslib` лежит в `mini-ninjas-runtime.zip` того же
@@ -78,10 +81,30 @@ Xenos в SPIR-V → Vulkan. HLE ядра — прямые вызовы, не э�
    в рантайме. Скачать zip из песочницы всё равно нельзя
    (`release-assets.githubusercontent.com` не в списке разрешённых хостов).
 
+9. **Кодоген собран и работает в headless-контейнере (2026-12-05).**
+   В песочнице нет Clang, X11, Wayland, ALSA, dbus и root. Решения:
+   `pip install ziglang` даёт `zig c++` = **clang 22.1.8**; опция
+   `REXGLUE_HOST_TOOLS_ONLY` (ADR-015) переводит SDL в консольный режим и делает
+   `rexruntime` статической. Без неё было `double free or corruption`: у exe и
+   SHARED-библиотеки оказывалось по копии libc++, то есть два аллокатора на один heap.
+   **Инструмент:** `sdk/out/linux-amd64/rexglue` (88 МБ).
+10. **`ldbrx` реализована нами в кодогене SDK (2026-12-05).**
+    Её не было в upstream: кодоген писал `REX_UNIMPLEMENTED(..., "ldbrx")`, а это
+    `throw`, то есть игра упала бы при первом вызове. Все 7 мест были внутри одной
+    функции `sub_82261480`, и она вызывается. Добавлено в
+    `sdk/src/codegen/builders/memory.cpp` по образцу `build_lwbrx`:
+    `__builtin_bswap64(REX_LOAD_U64(...))`, плюс объявление в `builders.h` и
+    запись в `instruction_dispatch.cpp`. После перегенерации **0 предупреждений**.
+11. **Адреса порта сверены с реальным бинарником.** Все 76 адресов из
+    `native/minininjas.toml` и 4 адреса корутин лежат внутри образа
+    (`0x82000000`..`0x82758000`) и не пустые. `kSchedulerBuffer = 0x82E5C8A0`
+    выше конца образа — это гостевой стек, а не код, так и должно быть.
+    `patch_coroutines.py` находит все 4 сайта — независимое подтверждение.
+
 ## 4. Выбранная архитектура (кратко)
 
 ```
-Android APK (Kotlin + Compose launcher)
+Android APK (Java, framework-only launcher; без AndroidX, без Compose)
   └─ libmain.so  (JNI, SDL3, arm64-v8a)
        ├─ librexruntime.so   ← upstream rexglue-sdk v0.10.0 (+ наш Android-оверлей)
        ├─ librexgpu-xenos.so ← Vulkan-бэкенд Xenos (GPU-плагин SDK)
@@ -94,6 +117,43 @@ Android APK (Kotlin + Compose launcher)
 **Render path = вариант B+:** SDL3-окно → `AndroidNativeWindowSurface` (VK_KHR_android_surface)
 → upstream Vulkan-рендерер Xenos (`rex::graphics::vulkan`) → системный Vulkan / Mesa Turnip
 через AdrenoTools.
+
+### Журнал аудита качества (2026-12-05)
+
+Проверено, а не заявлено:
+
+| Проверка | Результат |
+|---|---|
+| `default.xex` размер и SHA-256 | сходится с документацией |
+| 76 адресов манифеста внутри образа | 76/76 |
+| 4 адреса корутин внутри образа | 4/4 |
+| `patch_coroutines.py` | находит все 4 сайта |
+| Все 98 `.cpp` из `generated/` | компилируются, 0 ошибок |
+| `minininjas_native.cpp`, `worker_barrier.cpp`, `coroutines.cpp` | компилируются |
+| `main.cpp` (с заглушкой jni.h) | компилируется |
+| Java ↔ JNI | 3 native метода ↔ 3 экспорта, совпадают |
+| `rexglue_*` функции CMake | обе существуют в SDK |
+| `ldbrx` | реализована нами, 0 предупреждений кодогена |
+
+**Найдено и исправлено в ходе аудита:**
+1. `EnableBuiltinOverlays()` в `minininjas_app.h` — такого метода в SDK нет,
+   код с `override` **не скомпилировался бы**. Заменён на реальный механизм
+   SDK: `CreateAchievementsOverlay()` → `nullptr`.
+2. Условие в `chrono.h` было по платформе (`__APPLE__`/`__ANDROID__`/`_LIBCPP_VERSION`)
+   и **не покрывало libstdc++ ≤ 12**. Заменено на проверку feature-макроса
+   `__cpp_lib_chrono >= 201907L` — правильный признак наличия API.
+3. `ldbrx` не была реализована в кодогене: `REX_UNIMPLEMENTED` — это `throw`,
+   то есть падение при первом вызове. Реализована по образцу `lwbrx`.
+4. Из `ffmpeg-overlay/` пропали `parser_list.c` и `bsf_list.c` (мой `.gitignore`
+   их не пропустил) — из-за этого не проходила конфигурация CMake. Восстановлены
+   по тому же паттерну, что `codec_list.c`.
+5. Устаревший комментарий в `main.cpp` про «shader library» (код удалён в ADR-014).
+
+**Известный долг (задокументирован, не скрыт):**
+- 5 заголовков из Switch-порта не подключены к сборке; у двух из них
+  (`minininjas_spirv_input.h`, `shader_microcode_match.h`) зависимость
+  `rex/x360/shader_entry.h`, которой в SDK нет — они не соберутся как есть.
+  Пометки о статусе стоят в самих файлах, разбор — в `docs/ANALYSIS.md`.
 
 ## 5. Структура репозитория (целевая)
 

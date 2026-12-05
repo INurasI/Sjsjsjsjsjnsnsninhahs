@@ -199,7 +199,7 @@ REG_TO_MEM, EVENT_WRITE, scratch), отвечает на occlusion queries.
 | `src/minininjas_gpu.cpp` | **переписать верхний слой** (см. 5.3) |
 | `src/minininjas_shaders.{h,cpp}` | оставить логику выбора шейдера; заменить загрузку `.dslib` на SPIR-V-кэш |
 | `shaders/ds_shader_library.{h,cpp}` | заменить на загрузку SPIR-V из `shadercache_*.bin` |
-| `src/minininjas_spirv_input.h` и т.п. | оставить (чистые байты SPIR-V, переносимо) |
+| `src/minininjas_spirv_input.h` и т.п. | **не подключены** (см. примечание ниже) |
 
 ### 5.3 `minininjas_gpu.cpp` — план переписывания
 
@@ -242,3 +242,21 @@ REG_TO_MEM, EVENT_WRITE, scratch), отвечает на occlusion queries.
   сможем, проверим первым push.
 - Google Drive пользователя: `default.xex` отсутствует; `mini-ninjas-runtime.zip`
   скачать нельзя (release-assets host не в allowlist песочницы).
+
+### Статус пяти заголовков из Switch-порта (проверено 2026-12-05)
+
+Ни один `.cpp` их не включает, поэтому в сборку они не попадают. Проверено
+автоматически (поиск `#include` по всем исходникам) и вручную:
+
+| Файл | Собирается? | Почему не подключён |
+|---|---|---|
+| `minininjas_frame_limiter.h` | да | в порте кадры ограничивает SDL/Vulkan present |
+| `minininjas_water_spirv.h` | да (нужен xxHash, он в SDK) | правка воды нужна только при расхождении с оригиналом |
+| `minininjas_foliage_spirv.h` | да (нужен xxHash) | оптимизация растительности, требует проверки на устройстве |
+| `minininjas_spirv_input.h` | **нет** | включает `rex/x360/shader_entry.h`, которого в SDK v0.10.0 не существует |
+| `shader_microcode_match.h` | **нет** | тот же отсутствующий заголовок (`ElementoVertice`) |
+
+Два последних — заготовки, перенесённые из Switch-порта без эквивалента API в
+SDK. Чтобы их включить, сначала нужен тип элементов вершины из SDK. Пометки
+о статусе добавлены в сами файлы.
+

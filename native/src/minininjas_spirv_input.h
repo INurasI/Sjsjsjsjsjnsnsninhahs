@@ -1,5 +1,11 @@
 // Determine the scalar ABI of a single SPIR-V vertex input location.
 #pragma once
+
+// СТАТУС: не подключён к сборке (2026-12-05), И НЕ СОБЕРЁТСЯ как есть.
+// Включает <rex/x360/shader_entry.h> — такого заголовка в SDK v0.10.0 нет
+// (структура ElementoVertice отсутствует). Это заготовка оптимизации
+// рендера, перенесённая из Switch-порта; нужен эквивалент типа из SDK,
+// прежде чем файл можно будет компилировать.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>

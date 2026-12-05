@@ -1,6 +1,10 @@
 // Compare Xenos shaders while retaining the original fetch swizzles for rendering.
 #pragma once
 
+// СТАТУС: не подключён к сборке (2026-12-05), И НЕ СОБЕРЁТСЯ как есть.
+// Включает <rex/x360/shader_entry.h> — такого заголовка в SDK v0.10.0 нет.
+// Заготовка сопоставления микрокода шейдеров из Switch-порта.
+
 #include <cstdint>
 #include <cstddef>
 #include <span>

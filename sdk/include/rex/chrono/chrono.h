@@ -116,11 +116,14 @@ using XSystemClock = detail::NtSystemClock<detail::Domain::Guest>;
 
 namespace std::chrono {
 
-#if defined(__APPLE__) || defined(__ANDROID__) || defined(_LIBCPP_VERSION)
-// libc++ does not expose clock_time_conversion or clock_cast in the versions
-// the supported SDKs use (Apple, Android) nor in the generic libc++ used by a
-// Zig-provided host toolchain. Without this the specializations below are
-// declared for a template that does not exist.
+// std::chrono::clock_time_conversion and clock_cast arrived in the C++20
+// library with P1466R3 and are gated by __cpp_lib_chrono >= 201907L. Older
+// standard libraries -- Apple's and Android's libc++, the generic libc++ a
+// Zig-provided toolchain ships, and libstdc++ before GCC 13 (still 201611L) --
+// simply do not have them, and the specializations below would declare a
+// template that does not exist. Test the feature, not the platform: the
+// platform list was wrong for libstdc++.
+#if !defined(__cpp_lib_chrono) || __cpp_lib_chrono < 201907L
 template <class, class>
 struct clock_time_conversion {};
 

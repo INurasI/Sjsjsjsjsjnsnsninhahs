@@ -63,9 +63,12 @@ class MiniNinjasApp : public rex::ReXApp {
   }
 
  protected:
-  // The port has no debug/service overlays: the Switch release removed them and
-  // they would only add work per frame on a phone.
-  bool EnableBuiltinOverlays() const override { return false; }
+  // No achievement overlay: the Switch release removed it, and on a phone it
+  // would only add per-frame work. The SDK disables an overlay by having its
+  // factory return nullptr -- there is no On/Off flag to override.
+  std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override {
+    return nullptr;
+  }
 
   void OnPostInitLogging() override { rex::SetAllLevels(spdlog::level::warn); }
 
