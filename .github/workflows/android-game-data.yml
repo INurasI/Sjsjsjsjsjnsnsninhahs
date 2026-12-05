@@ -45,10 +45,24 @@ jobs:
 
       - name: Download the archive from Drive
         run: |
+          set -uo pipefail
           mkdir -p game
-          # Part names have to match: 7-Zip joins Данные.7z.001 and .002.
-          gdown --id "$DRIVE_ID_1" -O "game/Данные.7z.001"
-          gdown --id "$DRIVE_ID_2" -O "game/Данные.7z.002"
+          pip install -q gdown
+          # gdown handles Drive's confirmation pages; when it gives up (a
+          # busy file, a quota message), the direct endpoint with confirm=t
+          # still works. The part names have to match: 7-Zip joins
+          # Данные.7z.001 and Данные.7z.002 into one archive.
+          fetch() {
+            local id="$1" out="$2"
+            if gdown --id "$id" -O "$out"; then
+              return 0
+            fi
+            echo "::warning title=drive::gdown failed for $out, trying the direct endpoint"
+            curl -fSL --max-time 900 -o "$out" \
+              "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t"
+          }
+          fetch "$DRIVE_ID_1" "game/Данные.7z.001"
+          fetch "$DRIVE_ID_2" "game/Данные.7z.002"
           ls -l game/
 
       - name: Unpack the archive
