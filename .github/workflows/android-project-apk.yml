@@ -188,6 +188,14 @@ jobs:
           path: generated
           key: codegen-minininjas-2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6-${{ hashFiles('native/minininjas.toml', 'native/templates/**', 'sdk/src/codegen/**', 'sdk/resources/templates/**', 'native/tools/patch_coroutines.py') }}
 
+      # rexui (shared by the host tool) needs the pkg-config entries for X11 and
+      # Wayland because vulkan/api.h includes <wayland-client.h>. Installing the
+      # headers is enough; the codegen itself still runs headless.
+      - name: Install host codegen dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libx11-xcb-dev libxcb1-dev libwayland-dev
+
       # scripts/generate.sh picks headless or desktop SDK mode by what the
       # runner actually has (a GitHub runner has X11 but no wayland/dbus), then
       # runs codegen and the coroutine patch. Calling cmake by hand here built
@@ -199,6 +207,7 @@ jobs:
           # The SDK refuses to configure with GCC: it requires Clang.
           CC: clang
           CXX: clang++
+          REXGLUE_FORCE_HEADLESS: '1'
         run: |
           set +e
           scripts/generate.sh > codegen.log 2>&1
