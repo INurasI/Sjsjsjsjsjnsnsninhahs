@@ -28,7 +28,7 @@ Xenos в SPIR-V → Vulkan. HLE ядра — прямые вызовы, не э�
 
 | Что | Где |
 |---|---|
-| Наш репозиторий (ветка сессии) | `INurasI/Sjsjsjsjsjnsnsninhahs`, ветка `arena/6c592a14-sjsjsjsjsjnsnsninhahs` |
+| Наш репозиторий (ветка сессии) | `INurasI/Sjsjsjsjsjnsnsninhahs`, ветка `arena/c6cf0742-sjsjsjsjsjnsnsninhahs` (ветка `arena/6c592a14-…` влита в `main` как PR #1) |
 | База (Switch-порт) | `infriker/mini-ninjas-nx` v1.0.8 |
 | SDK (upstream, с Android-поддержкой) | `rexglue/rexglue-sdk` **v0.10.0** (тег, коммит `f5337cd`) |
 | SDK, который реально вендорен | `Gl1ch5555/f1-2012-android` → `sdk/` (GPL-3.0, ADR-011) |
@@ -104,6 +104,95 @@ Xenos в SPIR-V → Vulkan. HLE ядра — прямые вызовы, не э�
     **Ранее здесь было написано, что 0x82758000 — конец образа, и что
     kSchedulerBuffer лежит выше него. Это неверно**, см. `docs/JOURNAL.md`.
     `patch_coroutines.py` находит все 4 сайта — независимое подтверждение.
+
+
+## 3.1. Сравнение с работающими портами (2026-12-05) — что чинить первым
+
+Пользователь сообщил: **два APK, ни один не работает.** Один — «Приложение
+удалено», другой — «две кнопки не нажимаются», и заметил, что «у нормальных
+портов два .so, а у тебя слишком много». Проверка по эталонным портам
+(клонены реально, не по README) дала следующее.
+
+### Эталон: что лежит в APK, который ЗАПУСКАЕТСЯ
+
+`RaymanOrigins-0.5.0.apk` из Google Drive пользователя, распакован `zipfile`:
+
+| Библиотека | Размер |
+|---|---|
+| `librayman.so` | 40 410 760 |
+| `librexruntime.so` | 9 165 584 |
+| `librexgpu-xenos.so` | 4 672 424 |
+| `librexgpu-null.so` | 2 525 456 |
+| `libc++_shared.so` | 1 253 544 |
+
+**Итого 5.** То есть «два .so» — неверное ожидание: у ReXGlue-портов на
+upstream SDK их минимум четыре, обычно пять. Два бывает у портов на **другой**
+архитектуре (Renut/nfsmw), где runtime статически влит в игровую библиотеку.
+Меньше файлов ≠ лучше; каждый из них — отдельная зависимость, которую loader
+требует по имени.
+
+### Эталон: `getLibraries()` (Dantes-inferno-Android)
+
+```java
+// Load order matters. The SDK runtime (rexruntimerd) must be loaded before
+// the game library (dantes_inferno) which depends on it.
+// librexgpu-xenosrd.so is dlopen'd internally by rex::runtime at startup —
+// it must be present in the APK (ensured via CMake rex::gpu-xenos link) but
+// must NOT be listed here; System.loadLibrary() uses a different class-loader
+// namespace and will fail to find it, breaking the JNI resolver.
+return new String[] { "c++_shared", "rexruntimerd", "dantes_inferno" };
+```
+
+Наш порт был `{"SDL3", "main"}` — **rexruntime не грузился явно**. Это и есть
+«чёрный экран / зависло»: `libmain.so` имеет `librexruntime.so` в `DT_NEEDED`,
+и bionic резолвит имя только из namespace, созданного `System.loadLibrary`.
+
+### Эталон: сборка (F1 2012 — самый зрелый порт)
+
+F1 собирает **через `externalNativeBuild` в Gradle**, а не отдельным shell-
+скриптом:
+
+```gradle
+externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt') } }
+defaultConfig { externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared' } } }
+```
+
+CMakeLists F1 делает `add_subdirectory(sdk)`, `add_subdirectory(app)`, задаёт
+`SDL_SHARED ON`, и AGP сам упаковывает все `.so`, которые произвёл CMake.
+**Следствие:** переход на `externalNativeBuild` убирает целый класс ошибок
+(ручной `cp` цикл, `CMAKE_LIBRARY_OUTPUT_DIRECTORY` в `sdk/out/`, забытый
+`.so`). Это следующий крупный шаг, если понадобится.
+
+### Что уже исправлено в этой ветке (798af22)
+
+1. Добавлена проверка `librexruntime.so` в verify-шаги обоих workflow.
+2. Новый шаг `Check every DT_NEEDED library is packaged` — читает реальную
+   таблицу зависимостей каждого `.so` через `llvm-readelf` и падает, если
+   чего-то нет в APK. Не даёт зелёному прогону ручаться за неработающий APK.
+3. `getLibraries()` → `{"SDL3", "rexruntime", "main"}`; то же в
+   `MiniNinjasNative.load()`.
+4. Подпись: один **закоммиченный** ключ `android/minininjas-debug.p12`
+   (PKCS12, пароль `minininjas`, alias `minininjas`, сделан `openssl`).
+   Раньше каждый runner генерил свой `debug.keystore` → второй APK не
+   ставился поверх первого («Приложение не установлено»).
+   `versionCode` теперь = `github.run_number` (был жёстко 1, хотя комментарий
+   утверждал, что CI его переопределяет — не переопределял).
+5. `android-full.yml`: `default.xex` ищется где угодно под `game/` и
+   линкуется в `game/default.xex` (манифест резолвит `../game` от `native/`).
+
+### «Две кнопки не нажимаются» — это НЕ баг
+
+`LauncherActivity`: `playButton.setEnabled(full && imported)`,
+`selectButton.setEnabled(full)`, где `full = isFullBuild()`. В smoke-сборке
+(без `generated/`) `isFullBuild()` = false → **обе кнопки выключены намеренно**,
+на экране надпись «This APK was built without the game (smoke build)». Полный
+APK собирается только `android-full.yml` с `default.xex`.
+
+### Что нужно от пользователя
+
+`default.xex` есть и проверен (см. п.7). Но `movies/` и `scenes/Locations/`
+**пусты** — пользователь не загружал файлы >1 ГБ. Игра может не пройти дальше
+заставки; это выяснится только на устройстве.
 
 ## 4. Выбранная архитектура (кратко)
 
