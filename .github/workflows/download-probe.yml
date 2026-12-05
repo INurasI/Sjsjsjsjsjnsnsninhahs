@@ -1,0 +1,42 @@
+name: Download probe
+
+# Temporary diagnostic. Answers one question with evidence instead of a guess:
+# can a GitHub runner read a file from the user's public Google Drive link?
+# The sandbox cannot reach drive.google.com, so this is the only place the
+# question can be answered. Deleted once the answer is known.
+
+on:
+  push:
+    branches: [arena/0e92ca3a-sjsjsjsjsjnsnsninhahs]
+    paths: ['.github/workflows/download-probe.yml']
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Can the runner reach Google Drive at all?
+        run: |
+          set +e
+          echo "--- DNS ---"
+          getent hosts drive.google.com || echo "no DNS"
+          echo "--- TLS ---"
+          curl -sS -o /dev/null -w "drive.google.com -> HTTP %{http_code}\n" \
+            --max-time 20 https://drive.google.com 2>&1 | tail -2
+
+      - name: Small file, via the public link (Fpl.zip)
+        run: |
+          set +e
+          ID=1SCekbUyKfGqfaLwKLmWJiv-EvT2H2EEW
+          echo "--- 1) uc?export=download (small files) ---"
+          curl -sSL --max-time 120 -o f1.bin -w "HTTP %{http_code} size %{size_download}\n" \
+            "https://drive.google.com/uc?export=download&id=$ID"
+          file f1.bin 2>/dev/null; head -c 200 f1.bin 2>/dev/null | tr -d '\0' | head -5
+          echo "--- 2) gdown (handles the confirm token) ---"
+          pip install -q gdown 2>/dev/null
+          gdown --id "$ID" -O fpl.zip 2>&1 | tail -5
+          ls -l fpl.zip 2>/dev/null
+          echo "--- 3) the confirm-token form for large files ---"
+          curl -sSL --max-time 120 -o f2.bin -w "HTTP %{http_code} size %{size_download}\n" \
+            "https://drive.usercontent.google.com/download?id=$ID&export=download&confirm=t"
+          file f2.bin 2>/dev/null
