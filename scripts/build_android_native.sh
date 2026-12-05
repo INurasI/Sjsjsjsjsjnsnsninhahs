@@ -174,7 +174,24 @@ cp -f "$cxx_shared" "$jni_dir/"
 log "staged $(basename "$cxx_shared") from the NDK"
 
 log "packaging (assemble${variant^})"
-(cd android && ./gradlew --no-daemon "assemble${variant^}")
+# Gradle downloads its plugins and dependencies while it configures the
+# project, so a runner whose network stumbles fails the whole build with
+# "Could not resolve all artifacts for configuration ':classpath'" - a fault
+# of the network, not of the project. The native libraries are already built
+# at this point, so retrying Gradle is cheap; failing the run would throw
+# away an hour of compilation.
+gradle_attempt=0
+while : ; do
+  gradle_attempt=$((gradle_attempt + 1))
+  if (cd android && ./gradlew --no-daemon "assemble${variant^}"); then
+    break
+  fi
+  if [ "$gradle_attempt" -ge 3 ]; then
+    die "Gradle packaging failed after $gradle_attempt attempts"
+  fi
+  log "Gradle packaging failed (attempt $gradle_attempt) - retrying in 30s"
+  sleep 30
+done
 
 # AGP names the file app-<variant>.apk when a signing config applies and
 # app-<variant>-unsigned.apk when none does. Both are useful (an unsigned APK

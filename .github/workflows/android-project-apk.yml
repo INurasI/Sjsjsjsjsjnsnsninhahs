@@ -318,12 +318,24 @@ jobs:
           # Capture the build so a failure can be reported where it is readable:
           # the Actions log is served from a blob host that some clients cannot
           # reach, while annotations come back with the run itself.
-          status=0
-          set +e
-          scripts/build_android_native.sh > build.log 2>&1
-          status=$?
-          set -e
-          cat build.log
+          #
+          # One retry: a runner that loses its network for a moment fails the
+          # build in the middle of a dependency download, and the cost of
+          # repeating the job (ccache makes the native part cheap) is much
+          # lower than the cost of asking the user to wait for another run.
+          status=1
+          for attempt in 1 2; do
+            set +e
+            scripts/build_android_native.sh > build.log 2>&1
+            status=$?
+            set -e
+            cat build.log
+            [ "$status" -eq 0 ] && break
+            if [ "$attempt" -lt 2 ]; then
+              echo "::warning title=build::attempt $attempt failed - retrying once"
+              sleep 30
+            fi
+          done
 
           if [ "$status" -ne 0 ]; then
             if grep -qE ": error:|error: " build.log; then
@@ -459,11 +471,36 @@ jobs:
           APK=$(find android/app/build/outputs/apk -name '*.apk' -type f | head -n 1)
           test -n "$APK"
           TAG=apk-latest
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --draft --title "Mini Ninjas APK (draft)" \
-              --notes "The latest playable build. A draft on purpose: the APK contains the recompiled game and must not be published."
+          REPO="${{ github.repository }}"
+          NAME=$(basename "$APK")
+
+          # A draft release has no tag in git, so "get a release by tag" does
+          # not reliably find it. Look the release up by listing them instead
+          # and work with its id from there.
+          id=$(gh api "repos/$REPO/releases" --paginate \
+                --jq "map(select(.tag_name == \"$TAG\")) | .[0].id // empty")
+          if [ -z "$id" ]; then
+            echo "creating the draft release $TAG"
+            id=$(gh api -X POST "repos/$REPO/releases" \
+                  -f tag_name="$TAG" \
+                  -f name="Mini Ninjas APK (draft)" \
+                  -f body="The latest playable build. A draft on purpose: the APK contains the recompiled game and must not be published." \
+                  -F draft=true --jq .id)
+          else
+            echo "reusing the draft release $TAG (id $id)"
           fi
-          gh release upload "$TAG" "$APK" --clobber
+
+          # Replace an older upload of the same file instead of failing on it.
+          asset_id=$(gh api "repos/$REPO/releases/$id/assets" \
+              --jq "map(select(.name == \"$NAME\")) | .[0].id // empty")
+          if [ -n "$asset_id" ]; then
+            gh api -X DELETE "repos/$REPO/releases/$id/assets/$asset_id" >/dev/null
+          fi
+
+          gh api --method POST "repos/$REPO/releases/$id/assets?name=$NAME" \
+              -H 'Content-Type: application/octet-stream' \
+              --input "$APK" \
+              --jq '.name + " | " + (.size | tostring) + " bytes"'
           echo "APK published to the draft release $TAG"
 
       # The executable is never an artifact and never survives the job.
