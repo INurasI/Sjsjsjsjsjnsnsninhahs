@@ -42,9 +42,12 @@ void SetTouchState(uint16_t buttons, int16_t left_x, int16_t left_y, int16_t rig
 void Connect(bool connected);
 bool IsConnected();
 
-// True when the game has asked the pad to rumble. The overlay uses this to
-// decide whether to bother with haptics at all.
-bool VibrationActive();
+// There is no rumble here on purpose. The SDK ignores vibration for the
+// touch controller (sdl_input_driver.cpp returns early for it), and an
+// XInput vibration holds until the guest changes it: mapping that onto the
+// phone's vibrator would leave the device buzzing for as long as the game
+// felt like it. A physical controller does rumble - that goes through SDL's
+// own path, which is why the manifest asks for the VIBRATE permission.
 
 struct FrameClock {
   double frame_ms = 0.0;

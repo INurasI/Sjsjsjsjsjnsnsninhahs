@@ -105,4 +105,11 @@ final class MiniNinjasNative {
 
     /** Shows or hides the frame rate counter drawn over the game. */
     static native void setFpsCounterVisible(boolean visible);
+
+    /**
+     * The refresh rate of the display mode the game asked for, in hertz.
+     * The system may still give a different one, so this is what the app
+     * wanted, not what the panel does.
+     */
+    static native void setDisplayRefreshRate(float hertz);
 }

@@ -41,7 +41,6 @@ std::atomic<uint32_t> g_buttons{0};
 std::atomic<uint32_t> g_sticks{0};  // gyro-free: lx, ly, rx, ry as int16
 std::atomic<uint32_t> g_triggers{0};  // lt << 8 | rt
 std::atomic<bool> g_connected{false};
-std::atomic<bool> g_vibration{false};
 
 // Frame clock. The UI thread samples FPS from these; the render thread only
 // ever touches them through UpdateFrameClock().
@@ -76,8 +75,6 @@ void Connect(bool connected) {
 }
 
 bool IsConnected() { return g_connected.load(std::memory_order_acquire); }
-
-bool VibrationActive() { return g_vibration.load(std::memory_order_relaxed); }
 
 void UpdateFrameClock() {
   const uint64_t now = SDL_GetTicksNS();

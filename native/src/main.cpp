@@ -17,6 +17,7 @@
 
 #include "minininjas_init.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <string>
 #include <thread>
@@ -175,6 +176,14 @@ JNIEXPORT jstring JNICALL Java_com_minininjas_android_MiniNinjasNative_getGpuInf
   return env->NewStringUTF(description.c_str());
 }
 
+// The refresh rate of the display mode the game asked for. Only a
+// diagnostic: the port does not change its behaviour because of it, but the
+// player should be able to see whether the system gave the panel it was
+// asked for.
+namespace {
+std::atomic<float> g_display_refresh_hz{0.0f};
+}  // namespace
+
 // Everything the player may want to know about the port on this device, one
 // line per fact. The settings screen shows it: which GPU was found, how many
 // CPU cores the app may use, what the render-mode patch did, and which
@@ -201,6 +210,10 @@ JNIEXPORT jstring JNICALL Java_com_minininjas_android_MiniNinjasNative_getPortSt
             "\n";
   status += "Performance hint: " + minininjas::hint::Status() + " (" +
             std::to_string(minininjas::hint::ThreadCount()) + " thread(s))";
+  const float refresh = g_display_refresh_hz.load(std::memory_order_relaxed);
+  status += "\nDisplay: " +
+            (refresh > 0.0f ? std::to_string(static_cast<int>(refresh + 0.5f)) + " Hz"
+                            : std::string("unknown"));
   return env->NewStringUTF(status.c_str());
 }
 
@@ -251,6 +264,11 @@ JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setFpsCounte
     JNIEnv*, jclass, jboolean visible) {
   minininjas::settings::SetKey("fps_counter", visible == JNI_TRUE ? "true" : "false");
   minininjas::ui::SetFpsCounterVisible(visible == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL Java_com_minininjas_android_MiniNinjasNative_setDisplayRefreshRate(
+    JNIEnv*, jclass, jfloat hertz) {
+  g_display_refresh_hz.store(hertz, std::memory_order_relaxed);
 }
 
 }  // extern "C"

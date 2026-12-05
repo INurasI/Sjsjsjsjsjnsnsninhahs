@@ -154,6 +154,12 @@ public class GameActivity extends SDLActivity {
             getWindow().setAttributes(params);
             Log.i(TAG, "display mode: " + best.getModeId() + " @ "
                     + best.getRefreshRate() + " Hz");
+            // The port shows the refresh rate in its diagnostics: "the app
+            // asked for 120 Hz" and "the panel gave 120 Hz" are different
+            // things, and only the second one is worth knowing.
+            if (MiniNinjasNative.isLoaded()) {
+                MiniNinjasNative.setDisplayRefreshRate((float) best.getRefreshRate());
+            }
         } catch (Exception e) {
             // A device that does not want to answer is not a reason to stop
             // the game from starting.
