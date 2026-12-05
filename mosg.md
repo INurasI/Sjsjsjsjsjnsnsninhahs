@@ -249,3 +249,18 @@ resolve қабатына бөлшек масштаб енгізуді талап
   will be skipped». Игра запустится, но часть геометрии может не появиться. Нужна проверка
   на устройстве; обходной путь в SDK пока не сделан.
 - execstack-запрет в логе (`avc: denied execstack`) — предупреждение, не причина выхода.
+
+## 20. Ошибки с устройства (лог 2) и исправления
+
+- **Disc image could not be mapped** → `Runtime::Setup failed` → при выходе SIGABRT
+  (`pthread_mutex_lock` на уничтоженном мьютексе в `Presenter::SetPaintModeFromUIThread`).
+  - Причина 1: образ, выбранный через системный пикер, не отображается в память (mmap не
+    работает на этом дескрипторе; точная `errno` в логе не видна).
+    Исправление: для Android включён путь чтения через `pread`, который в SDK уже есть для iOS
+    (`disc_image_access.h`, `REX_DISC_IMAGE_PREAD`).
+  - Причина 2: при провале `Runtime::Setup` presenter уничтожается, а overlays и ImGui-драйвер
+    продолжают на него ссылаться. Исправление: флаг `presenter_lost_`; при выходе такие объекты
+    не уничтожаются, процесс всё равно завершается.
+- **mali_gralloc: R8 not supported (format 0x3b, usage 0xb00)** — сообщения драйвера Mali. Из
+  кода SDK не видно, какой путь их вызывает (R8 используется в текстурах). Не исправлено.
+- **vertexPipelineStoresAndAtomics отсутствует** — пропускаются draws с memory export. Не исправлено.

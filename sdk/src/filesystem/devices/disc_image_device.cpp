@@ -17,7 +17,7 @@
 #include <rex/math.h>
 #include <rex/memory.h>
 
-#if REX_PLATFORM_IOS
+#if REX_DISC_IMAGE_PREAD
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -36,7 +36,7 @@ DiscImageDevice::DiscImageDevice(const std::string_view mount_path,
                                  const std::filesystem::path& host_path)
     : Device(mount_path), name_("GDFX"), host_path_(host_path) {}
 
-#if REX_PLATFORM_IOS
+#if REX_DISC_IMAGE_PREAD
 DiscImageDevice::~DiscImageDevice() {
   if (file_descriptor_ >= 0) {
     close(file_descriptor_);
@@ -170,7 +170,7 @@ DiscImageDevice::Error DiscImageDevice::Verify(ParseState* state) {
   if (state->size < state->game_offset + (32 * kXESectorSize)) {
     return Error::kErrorReadError;
   }
-#if REX_PLATFORM_IOS
+#if REX_DISC_IMAGE_PREAD
   uint8_t sector_fs[28];
   if (!ReadAt(state->game_offset + (32 * kXESectorSize), sector_fs, sizeof(sector_fs))) {
     return Error::kErrorReadError;
@@ -200,7 +200,7 @@ bool DiscImageDevice::VerifyMagic(ParseState* state, size_t offset) {
   }
 
   // Simple check to see if the given offset contains the magic value.
-#if REX_PLATFORM_IOS
+#if REX_DISC_IMAGE_PREAD
   char magia[20];
   return ReadAt(offset, magia, sizeof(magia)) &&
          std::memcmp(magia, "MICROSOFT*XBOX*MEDIA", 20) == 0;
@@ -261,7 +261,7 @@ bool DiscImageDevice::ReadEntry(ParseState* state, const uint8_t* buffer, uint16
         return false;
       }
       // Read child list.
-#if REX_PLATFORM_IOS
+#if REX_DISC_IMAGE_PREAD
       // Whole sectors, as they sit in the image: the table ends where its last entry ends.
       std::vector<uint8_t> carpeta(rex::round_up(length, kXESectorSize));
       if (!ReadAt(state->game_offset + (sector * kXESectorSize), carpeta.data(), carpeta.size()) ||
