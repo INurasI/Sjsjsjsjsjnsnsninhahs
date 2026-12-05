@@ -185,27 +185,15 @@ jobs:
           path: generated
           key: codegen-minininjas-2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6-${{ hashFiles('native/minininjas.toml', 'native/templates/**', 'sdk/src/codegen/**', 'sdk/resources/templates/**', 'native/tools/patch_coroutines.py') }}
 
-      - name: Build the host codegen tool
-        if: steps.codegen-cache.outputs.cache-hit != 'true'
-        run: |
-          cmake -S sdk -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release \
-                -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-                -DCMAKE_C_FLAGS="-march=x86-64-v3" \
-                -DCMAKE_CXX_FLAGS="-march=x86-64-v3" \
-                -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=OFF
-          cmake --build build-host --target rexglue -j"$(nproc)"
-          find build-host -type f -name 'rexglue*' -perm -u+x | head
-
+      # scripts/generate.sh picks headless or desktop SDK mode by what the
+      # runner actually has (a GitHub runner has X11 but no wayland/dbus), then
+      # runs codegen and the coroutine patch. Calling cmake by hand here built
+      # the desktop path and failed.
       - name: Run codegen
         if: steps.codegen-cache.outputs.cache-hit != 'true'
         run: |
-          REXGLUE_BIN=$(find "$PWD/build-host" -type f -name 'rexglue*' -perm -u+x | head -n 1)
-          echo "using $REXGLUE_BIN"
-          mkdir -p generated
-          "$REXGLUE_BIN" codegen native/minininjas.toml
-          test -f generated/sources.cmake
-          python3 native/tools/patch_coroutines.py generated
-          ls generated | head -30
+          set -euo pipefail
+          scripts/generate.sh
 
       - name: Verify the generated tree
         run: |
