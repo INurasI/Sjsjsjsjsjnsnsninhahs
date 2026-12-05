@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -54,6 +55,15 @@ void ReportFrame(int64_t work_nanos);
 
 // "on", "off", "unavailable" (the device has no ADPF) or "failed".
 std::string Status();
+
+// The frame budget the system was told about, in nanoseconds. 0 when the
+// hint is off or has not started.
+int64_t TargetNanos();
+
+// How many threads are in the session. The screen shows it, because it is
+// the difference between "the hint works" and "the hint works for the
+// thread that carries the frame".
+size_t ThreadCount();
 
 // True when the hint is active.
 bool Active();

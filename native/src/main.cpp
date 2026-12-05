@@ -191,7 +191,16 @@ JNIEXPORT jstring JNICALL Java_com_minininjas_android_MiniNinjasNative_getPortSt
             (settings.fps_limit > 0 ? std::to_string(settings.fps_limit) + " FPS" : "unlimited") +
             "\n";
   status += "V-Sync: " + std::string(settings.vsync ? "on" : "off") + "\n";
-  status += "Performance hint: " + minininjas::hint::Status();
+  // The budget and the number of threads are what tell a player whether the
+  // hint really reached the system: "on" alone does not say whether it is
+  // hinting the thread that carries the frame.
+  const auto budget = minininjas::hint::TargetNanos();
+  status += "Frame budget: " +
+            (budget > 0 ? std::to_string(static_cast<double>(budget) / 1e6) + " ms"
+                        : std::string("none")) +
+            "\n";
+  status += "Performance hint: " + minininjas::hint::Status() + " (" +
+            std::to_string(minininjas::hint::ThreadCount()) + " thread(s))";
   return env->NewStringUTF(status.c_str());
 }
 

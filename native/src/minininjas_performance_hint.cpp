@@ -315,4 +315,14 @@ bool Active() {
   return g_state == State::kActive;
 }
 
+int64_t TargetNanos() {
+  std::lock_guard lock(g_mutex);
+  return g_target_nanos;
+}
+
+size_t ThreadCount() {
+  std::lock_guard lock(g_mutex);
+  return g_threads.size();
+}
+
 }  // namespace minininjas::hint
