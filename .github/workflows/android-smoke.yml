@@ -81,6 +81,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Install Android SDK components
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' \
+                        "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+          # The runner image exports no NDK path, and the build script needs an
+          # explicit one: the image's preinstalled NDK is a different revision.
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
       - name: Compile the launcher Java sources
         # javac in a minute instead of discovering a typo after the ten-minute
         # native build. SDL's Java is on the sourcepath so SDLActivity resolves
@@ -103,7 +116,7 @@ jobs:
             echo 'package com.minininjas.android;'
             echo 'public final class R {'
             echo '  public static final class string {'
-            for name in $(grep -o 'name="[a-z_]*"' android/app/src/main/res/values/strings.xml \
+            for name in $(grep -o 'name="[A-Za-z0-9_]*"' android/app/src/main/res/values/strings.xml \
                           | sed 's/name="//;s/"//'); do
               echo "    public static final int $name = 0;"
             done
@@ -137,19 +150,6 @@ jobs:
             exit 1
           fi
           echo "launcher sources compile cleanly"
-
-      - name: Install Android SDK components
-        run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
-          fi
-          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' \
-                        "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
-          # The runner image exports no NDK path, and the build script needs an
-          # explicit one: the image's preinstalled NDK is a different revision.
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1.2
