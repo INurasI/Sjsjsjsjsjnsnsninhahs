@@ -188,6 +188,23 @@ jobs:
           path: generated
           key: codegen-minininjas-2747afb17badc9832ca6fbc8d06ddb309b23205410902180b525a5373c8bdce6-${{ hashFiles('native/minininjas.toml', 'native/templates/**', 'sdk/src/codegen/**', 'sdk/resources/templates/**', 'native/tools/patch_coroutines.py') }}
 
+      - name: Probe the C++ toolchain for std::expected
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo '## toolchain probe'
+            clang++ --version | head -2
+            printf '#include <expected>\nint main(){ std::expected<int,int> e(1); return e.value()==1?0:1; }\n' > /tmp/exp.cpp
+            for std in c++23 c++2b c++26; do
+              if clang++ -std=$std -fsyntax-only /tmp/exp.cpp >/tmp/exp.log 2>&1; then echo "$std: expected OK"; else echo "$std: FAIL: $(head -c 300 /tmp/exp.log)"; fi
+            done
+            echo "libstdc++ headers: $(ls /usr/include/c++/ 2>/dev/null | tr '\n' ' ')"
+            echo "gcc: $(gcc --version | head -1)"
+          } > probe.md 2>&1
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@probe.md >/dev/null || true
+
       # rexui (shared by the host tool) needs the pkg-config entries for X11 and
       # Wayland because vulkan/api.h includes <wayland-client.h>. Installing the
       # headers is enough; the codegen itself still runs headless.
