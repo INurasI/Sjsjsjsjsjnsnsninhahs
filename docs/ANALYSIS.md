@@ -76,7 +76,40 @@ REG_TO_MEM, EVENT_WRITE, scratch), отвечает на occlusion queries.
 **Вывод:** обязательных для Android — 2 (аудио). Остальное — оптимизации, которые
 переносятся только если нужны и проверены.
 
-### 1.4 Что нельзя переносить вообще
+### 1.4 `minininjas_full_frame.h` — что именно делает upstream и что добавили мы
+
+Сверено с оригиналом (`codeload`, ветка `main`, 2026-12-05). Upstream правит
+**два** слова таблицы режима рендера:
+
+```cpp
+WriteWord(bytes, 3, 1);      // count: четыре полосы -> одна
+WriteWord(bytes, 6, 1280);   // правый край первого прямоугольника
+```
+
+Остальное он не трогает: ширина 1280 и высота 720 остаются, остальные три
+прямоугольника остаются на месте (но при `count = 1` не используются), MSAA
+не меняется. То есть upstream переводит игру с «четыре полосы 320x720» на
+«один регион 1280x720» — **без изменения разрешения**.
+
+У нас сделано больше: `PatchMode()` принимает ширину и высоту и пишет
+
+```
+width, height, MSAA, 1,  0, 0, width, height
+```
+
+то есть меняются ещё и слова 0 и 1 (размер поверхности) и прямоугольник
+становится нужного размера. Это и есть механизм разрешения 85% (1088x608) и
+75% (960x544). Проверка «а это вообще тот образ?» сохранена: таблица
+переписывается, только если совпадает с известной — иначе отказ, а не порча
+(ADR-018).
+
+Почему нельзя просто использовать штатный `resolution_scale` SDK: это
+**целочисленный делитель** (`TextureCache::GetConfigDrawResolutionScale`,
+`resolution_scale` / `draw_resolution_scale_x|y`, диапазон 1..7), то есть
+уменьшить можно только в целое число раз. 85% и 75% через него не выразить
+(ADR-018).
+
+### 1.5 Что нельзя переносить вообще
 
 - `src/x360/deko/*` (9 258 строк) и `include/rex/x360/deko/render.h` (917 строк) —
   deko3d API. На Android его нет.
@@ -172,6 +205,23 @@ REG_TO_MEM, EVENT_WRITE, scratch), отвечает на occlusion queries.
   `PPCImageConfig`-стаб). Это ровно то, что нам нужно для CI без `default.xex`.
 - Структура: `sdk/` (вендоренный SDK), `app/` (манифест + CMake), `android/` (Gradle),
   `.github/workflows/android.yml`.
+
+### 4.4 `SansNope/MarathonRecomp-Android` (референс пользователя, 2026-12-05)
+
+Разобран целиком (`codeload`, ветка `main`). Это другой рекомпилятор, но
+Android-обвязка сделана со знанием дела, и три вещи из неё перенесены.
+
+| Что | Где у них | Что сделано у нас |
+|---|---|---|
+| Определение железа: SoC, GPU, **топология big/little**, RAM, частота панели | `DeviceHardwareProfile.java` | Определение GPU через EGL/GLES3 в `minininjas_gpu.cpp`; версии GPU (номер Adreno) и SoC не берём — они не влияют на настройки |
+| **ADPF**: `APerformanceHint_*` через `dlopen("libandroid.so")`, сессия на потоки гостя и показа, `updateTargetWorkDuration` + `reportActualWorkDuration` | `MarathonRecomp/os/android/performance_hint_android.cpp` | `native/src/minininjas_performance_hint.cpp` — тот же подход, тот же graceful degrade |
+| Привязка потоков к большим ядрам через `cpufreq/cpu_capacity` | `MarathonRecomp/os/android/thread_hints_android.cpp` | **Не перенесено**: SDK по умолчанию не прибивает гостевые потоки (`ignore_thread_affinities = true`), и прибивка к «фейковым» CPU 0..5 была бы хуже, чем планировщик Android |
+| Ключи настроек как маркеры в файлах (`thread_affinity.disabled`) | там же | У нас единый `settings.ini` — читать его проще, а не размазывать по файлам-маркерам |
+
+Полезное оттуда же: `DeviceHardwareProfile` классифицирует GPU как `ADRENO`,
+`MALI`, `XCLIPSE` (MediaTek), `POWERVR` — наш список уже идёт по GPU, а не по
+SoC, и это правильнее: профиль выбирается по драйверу, а не по производителю
+чипа.
 
 ---
 
