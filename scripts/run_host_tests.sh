@@ -17,3 +17,7 @@ ctest --test-dir "${build}" --output-on-failure
 
 # The disc image reader is a script, so it is tested by running it.
 python3 "${root}/scripts/tests/test_inspect_xdvdfs.py"
+
+# The disc image writer is a script too, and it is checked the same way:
+# build a tree, write it as an image, read the image back.
+python3 "${root}/scripts/tests/test_create_xdvdfs.py"
