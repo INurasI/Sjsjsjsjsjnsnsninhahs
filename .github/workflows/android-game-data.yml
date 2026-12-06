@@ -19,16 +19,18 @@ on:
     paths:
       - '.github/workflows/android-game-data.yml'
       - 'scripts/inspect_xdvdfs.py'
+      - 'scripts/create_xdvdfs.py'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 env:
-  # The multi-part archive that holds the disc image.
+  # A multi-part archive on Drive. It is not this game: it holds the data
+  # of a PlayStation 2 title. The workflow unpacks it to say so out loud.
   DRIVE_ID_1: '1C5kaxie1KZtK2_oN7Of13FW56xDHocxa'
   DRIVE_ID_2: '1FtpGlJLDu0Jm0AS8SBdEBTCegTZc66Rg'
-  # The archive the full build is made from.
+  # The copy of this game: the unpacked tree of the disc.
   DRIVE_ID_GAME: '1SCekbUyKfGqfaLwKLmWJiv-EvT2H2EEW'
 
 jobs:
@@ -77,6 +79,21 @@ jobs:
           find game/extracted -maxdepth 3 | head -n 60
           echo '--- the disc image ---'
           find game/extracted -iname '*.iso' -type f -exec ls -l {} \;
+          # The copy of this game: the tree of the disc, without an image.
+          mkdir -p game/game-archive
+          unzip -q -o game/Fpl.zip -d game/game-archive
+
+      - name: Rebuild the disc image
+        run: |
+          # The copy of the game is an unpacked tree, so the disc image is
+          # rebuilt from it. The image is written, read back and checked
+          # against the executable the port is compiled for.
+          mkdir -p game/rebuilt
+          python3 scripts/create_xdvdfs.py \
+            game/game-archive/Fpl "game/rebuilt/Mini Ninjas (reconstructed).iso" --force
+          python3 scripts/inspect_xdvdfs.py \
+            "game/rebuilt/Mini Ninjas (reconstructed).iso" \
+            --hash default.xex --max-size 7712768
 
       - name: Read what the archive holds
         run: |
@@ -94,14 +111,23 @@ jobs:
 
           # The archive the full build is made from: this is the copy of the
           # game the user actually has.
-          mkdir -p game/game-archive
-          unzip -q -o game/Fpl.zip -d game/game-archive || true
           {
             echo
             echo '### Fpl.zip (the archive the build is made from)'
             echo '```'
             echo "size: $(stat -c %s game/Fpl.zip) bytes"
             find game/game-archive -printf '%y %10s %p\n' | head -n 120
+            echo '```'
+          } >> game-report.txt
+
+          {
+            echo
+            echo '### the rebuilt disc image'
+            echo '```'
+            ls -l "game/rebuilt/Mini Ninjas (reconstructed).iso" 2>&1
+            sha256sum "game/rebuilt/Mini Ninjas (reconstructed).iso" 2>&1
+            python3 scripts/inspect_xdvdfs.py \
+              "game/rebuilt/Mini Ninjas (reconstructed).iso" 2>&1
             echo '```'
           } >> game-report.txt
 

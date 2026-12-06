@@ -3,7 +3,7 @@
 #
 # Handles the three shapes people actually end up with:
 #   1. One archive:      Mini Ninjas.7z, .zip, .rar
-#   2. A split archive:  Данные.7z.001 + Данные.7z.002 + ...
+#   2. A split archive:  game.7z.001 + game.7z.002 + ...
 #   3. An extracted folder that already contains default.xex
 #
 # The script stages the contents, finds default.xex, checks its size and

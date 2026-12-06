@@ -32,7 +32,7 @@ if [ ! -f game/default.xex ]; then
   die "game/default.xex is missing.
 
 Import your own copy first:
-  scripts/import_game.sh ~/Downloads/Данные.7z.001
+  scripts/import_game.sh ~/Downloads/Fpl.zip
   (or put an extracted default.xex + scenes/, movies/, audio/ into game/)
 
 If the archive will not open: docs/IMPORT_GAME.md"

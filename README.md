@@ -25,7 +25,7 @@
 ## Сборка
 
 ```bash
-scripts/import_game.sh ~/Downloads/Данные.7z.001   # .7z/.zip/.rar/папка
+scripts/import_game.sh ~/Downloads/Fpl.zip         # .7z/.zip/.rar/папка
 scripts/generate.sh                                # хост: .xex → C++ (10–20 мин)
 scripts/build_android_native.sh  # NDK: C++ → APK
 ```

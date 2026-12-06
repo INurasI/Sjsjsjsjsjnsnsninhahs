@@ -44,7 +44,7 @@ NDK ищется в `$ANDROID_HOME/ndk/27.2.12479018`, либо задайте `
 
 ```bash
 # Из архива (в том числе многотомного .7z.001): см. docs/IMPORT_GAME.md
-scripts/import_game.sh ~/Downloads/Данные.7z.001
+scripts/import_game.sh ~/Downloads/Fpl.zip
 
 scripts/generate.sh
 ```
