@@ -228,6 +228,14 @@ bool DiscImageDevice::ReadEntry(ParseState* state, const uint8_t* buffer, uint16
 
   uint16_t node_l = memory::load<uint16_t>(p + 0);
   uint16_t node_r = memory::load<uint16_t>(p + 2);
+
+  // An empty directory is one sector of 0xFF, so its first entry reads as
+  // two children of 0xFFFF and a name of 255 0xFF bytes. There is nothing
+  // inside it: stop here instead of walking into the padding.
+  if (node_l == 0xFFFF && node_r == 0xFFFF) {
+    return true;
+  }
+
   size_t sector = memory::load<uint32_t>(p + 4);
   size_t length = memory::load<uint32_t>(p + 8);
   uint8_t attributes = memory::load<uint8_t>(p + 12);

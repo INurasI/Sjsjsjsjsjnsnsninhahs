@@ -92,6 +92,13 @@ class Image:
         if position + 14 > len(buffer):
             return
         node_left, node_right = struct.unpack_from("<HH", buffer, position)
+
+        # An empty directory is one sector of 0xFF, so its first entry reads
+        # as two children of 0xFFFF and a name of 255 0xFF bytes. There is
+        # nothing inside it: stop here instead of walking into the padding.
+        if node_left == 0xFFFF and node_right == 0xFFFF:
+            return
+
         sector, length = struct.unpack_from("<II", buffer, position + 4)
         attributes = buffer[position + 12]
         name_length = buffer[position + 13]
